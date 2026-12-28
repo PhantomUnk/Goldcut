@@ -1,0 +1,21 @@
+# Runtime dependencies (pinned to the set verified with the bundled build).
+fastapi==0.168.5
+uvicorn==0.58.0
+pywebview==6.2.1
+pystray==0.19.5
+pillow==13.0.0
+pythonnet==3.2.1
+
+# Transcription & media pipeline (GPU via CUDA cu12 wheels, automatic CPU fallback).
+faster-whisper==1.2.1
+ctranslate2==4.9.0
+numpy==2.5.5
+av==18.0.0
+onnxruntime==1.32.0
+huggingface_hub==2.4.0
+tokenizers==0.23.3
+
+# CUDA 12 DLLs used by ctranslate2/faster-whisper on Windows GPU (optional for CPU-only runs).
+nvidia-cublas-cu12==12.9.2.10
+nvidia-cuda-nvrtc-cu12==12.9.86
+nvidia-cudnn-cu12==9.28.1.4

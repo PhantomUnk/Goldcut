@@ -1,0 +1,73 @@
+# HTTP API Reference (FastAPI in `app/server.py`)
+
+Base URL in dev/prod: `http://127.0.0.1:<port>` (default first free port from 8765). All request bodies are JSON (`Content-Type: application/json`). Error responses are FastAPI `HTTPException` → `{"detail": "<message>"}` with status 4xx/5xx. Frontend helper `api(method, url, body)` throws `Error(detail || message || "HTTP <status>")` on `!res.ok`.
+
+There is **no WebSocket/SSE push**. The frontend polls:
+- batch page: `GET /api/batches/{id}/state` every **1200 ms** (`pollBatch` timer in `app.js`),
+- editor while rebuilding: `GET /api/batches/{id}/editor` every **1200 ms** (`edStartPoll`),
+- console viewer: `GET /api/logs?after=<id>&limit=...&errors=0|1` while log `<details>` block is open.
+
+## Meta & app shell
+
+| Method | Path | Handler | Notes |
+|---|---|---|---|
+| GET | `/` | `index` | Returns `FileResponse` of `index.html` (static assets mounted at `/static/...`) |
+| GET | `/api/ping` | `ping` | Liveness check (`{"ok": true}` style); used by `__main__.wait_server` |
+| POST | `/api/pick-files` | `pick_files` | Opens native file dialog via `dialogs.pick_files()` (or JS bridge in WebView); returns picked video paths |
+| GET | `/api/logs` | `get_logs` | Query `after` (last event id), `limit`, `errors` (only errors flag); returns buffered global console logs (`app/logs.py`) |
+| POST | `/api/logs/open` | `open_logs` | Opens `data/logs/console.log` in OS default app |
+
+## Batches (videos)
+
+| Method | Path | Handler | Body / params | Purpose |
+|---|---|---|---|---|
+| GET | `/api/batches` | `list_batches` | — | List batches for selector; items include `output_size`, `output_duration` when output exists |
+| POST | `/api/batches` | `create_batch` | `{name?, target_mode?}` | Create batch row (`draft`), returns batch payload/id |
+| GET | `/api/batches/{batch_id}/state` | `batch_state` | — | Full UI snapshot via `build_batch_state`: `batch` (settings, status, stage, progress, target, output meta), `files` (with per-file scenes + `keep` effective flag), totals, render feasibility/checks, cleanup info |
+| PATCH | `/api/batches/{batch_id}` | `patch_batch` | `{name?, target_minutes?, quality_preset?, target_mode?, settings?}` | Update batch params. `settings` holds `sound` (`gains_db` etc.) and scene/selection params; changing scene params triggers `pipeline.resegment_batch`, changing `target_changed` triggers `pipeline.apply_autoselect(reset_user=True)` |
+| DELETE | `/api/batches/{batch_id}` | `delete_batch` | — | Delete batch record and its workdir `data/work/<file_id>` from DB/disk work dirs. **Never touches source videos or `output/`** |
+| POST | `/api/batches/{batch_id}/files` | `add_files` | `{paths: [str]}` | Validates file exists & dedupes by normalized abs path, inserts `pending` rows with `size`/`mtime` from `stat`, reorders `order_idx` by filename `natural_key`, sets default batch name from first file stem, sets batch `analyzing`, enqueues `analyze`. Returns `{added, skipped: [{path, reason}], ...}` (ffprobe happens later in worker) |
+| DELETE | `/api/batches/{batch_id}/files/{file_id}` | `delete_file` | — | Remove file row + its cached `data/work/<file_id>` dir and derived work files (source file untouched) |
+| POST | `/api/batches/{batch_id}/files/{file_id}/retry` | `retry_file` | — | Re-analyze / re-segment file; ↻ action rebuilds from cached Whisper transcripts without full re-transcribe where possible |
+| POST | `/api/batches/{batch_id}/autoselect` | `batch_autoselect` | — | Re-run automatic scene selection to target runtime (`pipeline.apply_autoselect`) |
+| POST | `/api/batches/{batch_id}/all` | `batch_all` | `{keep: bool}` | Set `keep_user` to 1/0 for all scenes of batch (Keep all / Unselect all) |
+| PATCH | `/api/scenes/{scene_id}` | `patch_scene` | `{keep_user: bool\|null}` | Toggle individual scene selection (`null` resets to auto) |
+| POST | `/api/batches/{batch_id}/rate` | `batch_rate` | `{file_id?, force?}` | Enqueue `rate` job (rate all ready files or one file; `force` clears LLM cache). Requires API key for configured provider |
+| POST | `/api/batches/{batch_id}/render` | `start_render` | — | Validate `render_check`, set `rendering` state and enqueue `render` job. Returns `block_reason` / error if busy or nothing selected |
+| POST | `/api/batches/{batch_id}/cancel` | `cancel_render` | — | Set `worker.cancel_event` to abort active render/analysis (also used for editor render cancel) |
+| POST | `/api/batches/{batch_id}/uploaded` | `mark_uploaded` | `{url?}` | Mark batch `uploaded` (UI label «Опубликовано» / Published) with `uploaded_at`, optional `upload_url` |
+| POST | `/api/batches/{batch_id}/cleanup` | `cleanup_batch` | `{confirm: true, drop_clips?: bool}` | Requires `confirm=true`. Moves source files to Windows Recycle Bin (`cleanup.recycle_files`), optionally deletes cached clips, marks batch `archived` (`archived_at`, `freed_bytes`) |
+| POST | `/api/batches/{batch_id}/open-folder` | `open_folder` | — | Open output folder in Windows Explorer (`os.startfile` / explorer) |
+| GET | `/api/batches/{batch_id}/final.mp4` | `final_video` | HTTP Range supported | Streams `output/final.mp4` with `video/mp4`, `Accept-Ranges: bytes`, range responses; on Windows opened with share flags (`FILE_SHARE_READ \| FILE_SHARE_WRITE \| FILE_SHARE_DELETE`) so rebuild can replace file while `<video>` plays it |
+
+## Editor tab endpoints
+
+| Method | Path | Handler | Body / query | Purpose |
+|---|---|---|---|---|
+| GET | `/api/batches/{id}/editor` | `editor_get` | — | `editor.editor_state`: `batch`, `output` (`video`, `size`, `mtime`, `duration`), `clips` (each with `i`, `uid` = `clip_key` or `"i:<idx>"`, `final_start`, `duration`, `clip_key`, `scene_ids`, `title`, `source_start`), `params` (render params from `scenes.json`), `excluded` scenes (`id`, `file_id`, `start_sec`, `end_sec`, `duration`, `title`, `score`, `keep`), `files_ok` (`{file_id_str: bool}` source unchanged size+mtime), `files_order` (`{file_id_str: index}` in `order_idx, id` order), `clips_ready`, `prev_exists`, `rendering`, `stage`, `progress`, `error`, `can_render`, `block_reason`, `thumb_t`, `wave_t` |
+| POST | `/api/batches/{id}/editor/render` | `editor_start_render` | `{segments: [{uid, in, out}], add: [scene_id]}` | Validates `busy_reason` (blocks 400 while busy/rendering/analyzing or source missing for `add`); normalizes segments to `{uid, in, out}` (`uid` from `uid`/`key` or `"i:<i>"`, `in >= 0`), `add` to ints; 400 if both empty. Saves `prev` status, sets batch `rendering`, enqueues `editor_render` with `payload={segments, add, prev}` and returns `editor.editor_state` (with `rendering=true`) |
+| GET | `/api/batches/{id}/editor/thumb` | `editor_thumb` | Query `i` (clip index), `t` (`thumb_t` mtime token) | Cached 192px JPEG for clip midpoint (`editor.thumb_for`), generated via ffmpeg from `final.mp4` |
+| GET | `/api/batches/{id}/editor/wave` | `editor_wave` | — | `{step: 0.1, duration, peaks: [0..255 ints]}` waveform peaks cached in `data/cache/waves/<batch_id>/<final_mtime>.json` |
+
+## Cache management
+
+| Method | Path | Handler | Notes |
+|---|---|---|---|
+| GET | `/api/cache/info` | `get_cache_info` | Returns sizes (`clips`, `thumbs`, `waves`, `tmp`) in bytes via `editor.dir_size` |
+| POST | `/api/cache/clear` | `clear_cache` | Clears clip/thumb/wave caches and `data/tmp` render leftovers. Refuses while any batch `rendering` (protects active renders) |
+
+## Settings, LLM providers & developer mode
+
+| Method | Path | Handler | Body | Purpose |
+|---|---|---|---|---|
+| GET | `/api/settings` | `get_settings` | — | `settings_payload()`: effective settings + `llm_provider`, `llm_providers` list, `llm_key_set` for active provider, `provider_keys` map (`{provider_id: bool}` — booleans, never raw keys), `providers` metadata, resolved `ffmpeg`/`ffprobe` paths, `quality_presets`, `preset_mbps`, `render_speed`, `default_prompt` (`rating.default_system_prompt()`), `prompt_version` (5), `presets` info |
+| PUT | `/api/settings` | `put_settings` | Partial settings dict (`ui_language`, `theme`, `layout`, `ui_scale`, `prompt_system`, `llm_provider`, `llm_api_key` / `deepseek_api_key`, `rating`, `transcribe`, `presets`, `render`, `features`, `rerank`, `hook_trim`, `auto_target`, `target_minutes`, `scene`, `sound`, etc.) | Merges & saves to SQLite (`settings` row `key='app'`). LLM keys are saved separately into `.env` (`provider_key`/`save_provider_key` → `*_API_KEY` env var per provider) and stripped from SQLite JSON. `prompt_system` passes `clean_custom_prompt`. Side effects: `transcribe.parallel` → `worker.set_parallel`, `features`/`auto_target` changes re-apply cached ratings/autoselect (wrapped in best-effort try) |
+| POST | `/api/settings/reset-dev` | `reset_dev` | — | Resets only `DEV_SETTING_KEYS` (`prompt_system`, `rating`, `transcribe`, `whisper_model`, `whisper_fallback_model`, `presets`, `render`, `features`, `rerank`, `hook_trim`, `auto_target`, `target_minutes`, `scene`, `sound`) to defaults, reapplies cached ratings/autoselect and `worker.set_parallel`. Theme/language/API keys/batches untouched |
+| POST | `/api/llm/models` | `llm_models` | `{provider?, base_url?, key?}` | Fetches available chat model ids from provider API (`rating.list_models`) using saved provider key if `key` omitted; returns `{ok, models: [...]}` or `{ok: false, error}` |
+| POST | `/api/settings/test-llm` | `test_llm` | `{provider?, base_url?, model?, key?}` | Sends tiny LLM ping (`rating.test_connection`) and returns `{ok, detail}` |
+| POST | `/api/settings/test-deepseek` | `test_deepseek` | `{key?}` | Legacy convenience route for DeepSeek check; returns `{ok, detail}` |
+
+## Notes for agents
+
+- `worker.enqueue(kind, **payload)` packs `payload` into `(kind, payload_dict)` on the queue; batch routes use `{batch_id}` path param and scene routes use `{scene_id}`. Frontend always passes integers from route state.
+- Route handlers that mutate selection/cuts never edit `final.mp4` until `POST .../render` or `POST .../editor/render` is called. Disk replacement of `final.mp4` happens atomically in the worker (`replace_retry` with retries for Windows file locks), with previous final preserved as `final.prev.mp4` for editor rebuilds.

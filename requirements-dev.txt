@@ -1,0 +1,5 @@
+-r requirements.txt
+
+# Build-only tooling for dist/<App>/<App>.exe.
+pyinstaller==6.22.3
+pyinstaller-hooks-contrib==2026.11

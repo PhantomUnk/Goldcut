@@ -1,0 +1,174 @@
+# Goldcut — Architecture & Project Map
+
+> Repo name: **Goldcut** (internal window/binary name: `Narezchik` / «Нарезчик»). This file is the entry point for engineers and AI agents. Related references:
+> [docs/API.md](docs/API.md) · [docs/DATA_MODEL.md](docs/DATA_MODEL.md) · [docs/FRONTEND.md](docs/FRONTEND.md) · [docs/BUILDING.md](docs/BUILDING.md)
+
+## 1. What the app does
+
+Desktop Windows app (pywebview/WebView2 native frameless window, **no external browser**, FastAPI + uvicorn on `127.0.0.1`, SQLite, vanilla HTML/CSS/JS with zero build step and zero CDN). It takes long gaming recordings (3 audio tracks: mic, Discord, game — or 1–2 normal tracks), transcribes speech locally with faster-whisper (CUDA GPU with CPU fallback), splits into 15–150 s scenes, rates scenes with an LLM (DeepSeek / OpenAI / Anthropic / OpenRouter / custom OpenAI-compatible), lets the owner review selection and edit the cut, renders one `final.mp4` into `output/<Batch>/`, and after explicit confirmation moves source videos to the Windows Recycle Bin.
+
+## 2. Process & runtime topology
+
+Everything runs in **one Python process** (`run.py` → `app/__main__.main()`):
+
+```text
+Main OS thread          pywebview WebView2 window (frameless, custom JS header bridge JsApi), tray icon callbacks
+└─ Daemon thread uvicorn  FastAPI app from app/server.py on http://127.0.0.1:<port> (first free from 8765, or --port)
+   ├─ worker._loop (thread "worker")
+   │   └─ ThreadPoolExecutor ("analyze") for analyze tasks, parallel 1..3 from transcribe.parallel
+   │      (each slot has its own Whisper model slot or falls back to shared model lock + CPU)
+   └─ Scheduled serial jobs on worker thread: rate, render, editor_render (never parallel renders)
+Tray icon (pystray in its own thread when enabled) + toast/balloon notifications via notify.set_sender callback.
+```
+
+**Critical rule:** HTTP handlers in `server.py` never run heavy analysis or rendering inline — they only mutate SQLite and enqueue jobs via `worker.enqueue(kind, payload)` and return. Durable state lives in **SQLite**, never only in Python memory. Frontend learns state by polling (1.2 s interval) and HTTP JSON.
+
+## 3. Module dependency graph (acyclic at top level)
+
+Top-level internal imports form a strict DAG. `scripts/check_project.py` fails CI/dev checks if any top-level import cycle is introduced.
+
+```mermaid
+flowchart BT
+  paths["paths.py"]
+  db["db.py"] --> paths
+  logs["logs.py"] --> paths
+  media["media.py"] --> paths
+  settings["settings.py"] --> db
+  batches["batches.py"] --> db
+  editor["editor.py"] --> media
+  editor --> db
+  transcribe["transcribe.py"]
+  scenes["scenes.py (pure algorithms)"]
+  features["features.py (pure audio/motion)"]
+  cleanup["cleanup.py (Recycle Bin ctypes)"]
+  notify["notify.py"] --> settings
+  tray["tray.py"] --> settings
+  dialogsmod["dialogs.py"]
+  rating["rating.py (LLM clients, prompt v5, cache)"] --> batches
+  rating --> settings
+  rating --> scenes
+  pipeline["pipeline.py (segmentation, features, autoselect)"] --> rating
+  pipeline --> batches
+  worker["worker.py (jobs: analyze/rate/render/editor_render)"] --> pipeline
+  worker --> rating
+  worker --> editor
+  worker --> media
+  worker --> batches
+  server["server.py (FastAPI routes only)"] --> worker
+  server --> editor
+  server --> pipeline
+  server --> rating
+  server --> batches
+  entry["__main__.py (entry, uvicorn lifecycle, WebView2, tray)"] --> server
+  entry --> settings
+```
+
+**Layering rules that keep this clean:**
+- `batches.py` is the lowest shared domain helper module (file workdir path, `file_scenes`, `refresh_batch_status`, `read_output_meta`). Put shared DB/domain helpers needed by both worker and server there (or in another low-level module) — **never** have `worker.py` or `rating.py` import `server.py`.
+- `pipeline.py` may call `rating.py` (`rating` never imports `pipeline` — it uses `batches.workdir`/`batches.file_scenes`).
+- Pure algorithmic modules (`scenes.py`, `features.py`, `media.py`) have no knowledge of HTTP, pywebview, or worker queues.
+- `server.py` imports `app` (FastAPI instance) and exposes `app`; `__main__.py` imports `from .server import app` lazily inside `main()` and wraps it in `uvicorn.Config` / `uvicorn.Server` (daemon thread named `uvicorn`, stopped via `server.should_exit = True`).
+
+## 4. File map (every source file and what it owns)
+
+### Backend (`app/`)
+
+| File | Responsibility | Key exports / entry points | Internal imports |
+|---|---|---|---|
+| `__init__.py` | Empty package marker | — | — |
+| `__main__.py` | CLI (`--no-window`, `--port`, `--verify-build [--verify-out file.json]`), single uvicorn thread, pywebview frameless window & `JsApi` bridge, custom window drag/resize/maximize, tray wiring, shutdown (`cancel_event`, `should_exit`), `logs.install()` | `main`, `JsApi`, `find_port`, `wait_server` | `settings`, `notify`, `tray`, `paths` (+ lazy `logs`, `dialogs`, `server`, `worker`) |
+| `paths.py` | Frozen vs dev path resolution (`is_frozen`, `app_dir` = exe dir when frozen else repo root, `static_dir` = `_MEIPASS/app/static` when frozen), constants `DATA_DIR`, `WORK_DIR`, `TMP_DIR`, `CACHE_DIR`, `DB_PATH`, `ENV_PATH`, `DEFAULT_OUTPUT_DIR` | `app_dir`, `static_dir`, path constants | none |
+| `db.py` | Thin SQLite layer: `SCHEMA` DDL, `_ensure_columns` additive migrations (`ALTER TABLE`), per-op connection (`sqlite3.Row`, `PRAGMA foreign_keys=ON`, commit/rollback), global `RLock` | `init_db`, `tx`, `query`, `query_one`, `execute`, `log_event`, `now` | `paths` (+ lazy `logs`) |
+| `batches.py` | Shared domain helpers (no FastAPI): file workdir, scene rows by file, derived batch status from file statuses, output meta from `final.mp4` + `scenes.json` | `workdir`, `file_scenes`, `refresh_batch_status`, `read_output_meta` | `db`, `paths` |
+| `settings.py` | Defaults & migrations (`settings_version` 3), `prompt_system` hash cleanup (`clean_custom_prompt`), `.env` read/write (`provider_key`, `save_provider_key`), LLM provider configs, `llm_config`, presets/Mbps/render speed | `get_app_settings`, `save_app_settings`, `clean_custom_prompt`, `llm_config`, `LLM_PROVIDERS` | `db`, `paths` |
+| `scenes.py` | Pure scene math: build 15–150 s scenes from VAD/words, phrase boundary snap (`adjust_boundaries`), quiet shift for loud game audio (`shift_boundaries_to_quiet`), `auto_select` (diversity/dedupe penalties), `auto_target` (runtime budget from score gaps/threshold/share), `selected_clips` (hook window trimming), `hms` | `build_scenes`, `adjust_boundaries`, `shift_boundaries_to_quiet`, `auto_select`, `auto_target`, `selected_clips` | none |
+| `features.py` | Audio & video features per scene from cached envelopes: laughter regex, voice overlap, loud speech windows, game loudness, optional 1 fps frame motion; `feature_bonus` | `wav_env_db`, `motion_env`, `scene_features`, `feature_bonus` | none (numpy/lazy) |
+| `transcribe.py` | faster-whisper wrapper: CUDA DLL registration from `nvidia/*/bin`, slot model cache `(slot, name)`, shared fallback model under lock (GPU → CPU), `transcribe` with `vad_filter` | `transcribe`, `vad_intervals` | none |
+| `media.py` | ffmpeg/ffprobe discovery & subprocess wrapper (`CREATE_NO_WINDOW`, list args, never shell): `probe`, `extract_wav`, `extract_mix_wav`, `measure_lufs`, NVENC/libx264 encoder args, color tags, `render_clip`, concat lists, 2-pass `loudnorm` `assemble_final` | `find_tool`, `require_tool`, `run`, `probe`, `render_clip`, `assemble_final`, `MediaError`, `Cancelled` | `paths` |
+| `pipeline.py` | Analysis assembly: load speech/transcripts/feature context from workdir, `replace_scenes` in DB tx, `compute_features`, `effective_target` (manual vs auto runtime), `apply_autoselect`, `resegment_batch` (re-cut scenes from cached transcripts/features without re-running Whisper + re-apply cached ratings) | `load_speech`, `replace_scenes`, `compute_features`, `effective_target`, `apply_autoselect`, `resegment_batch` | `batches` (`workdir`, `file_scenes`), `db`, `rating`, `scenes`, `settings` |
+| `rating.py` | Prompt v5 (`PROMPT_VERSION = 5`), LLM clients (OpenAI-compatible `/chat/completions` with `json_object`, Anthropic `/messages`), retries on 429/5xx/network, timeouts, per-file rating cache `ratings_cache.json` keyed by prompt+model+text hash, response parsing (`normalize_type`, `parse_response`), `match_hook` verbatim quote matching, `rate_file`, `apply_cached_ratings`, `rerank_batch` (2nd-pass cross-scene adjustment), `list_models`, `test_connection` | `default_system_prompt`, `get_system_prompt`, `rate_file`, `apply_cached_ratings`, `rerank_batch`, `match_hook`, `list_models`, `test_connection`, `RatingError` | `batches`, `db`, `paths`, `scenes`, `settings` (lazy `features`) |
+| `editor.py` | Editor backend & clip cache: `make_clip_sig` / `make_piece_sig` content-addressed keys, `cut_piece` (video re-encode same encoder/CQ + sample-exact audio cut), `prune_clips`, `editor_state` (clips on old timeline, excluded scenes, `files_order`, `files_ok`, `clips_ready`, `busy_reason`), `thumb_for` (cached 192px jpg), `wave_peaks` (4 kHz mono s16le → 0.1 s max buckets 0–255, numpy or stdlib fallback) | `editor_state`, `make_clip_sig`, `make_piece_sig`, `cut_piece`, `prune_clips`, `thumb_for`, `wave_peaks`, `dir_size` | `db`, `media`, `paths` |
+| `worker.py` | Background jobs, recovery on restart (`recover` requeues `pending`, resets interrupted `analyzing`/`rendering`), job queue `("analyze" | "rate" | "render" | "editor_render", payload)`, `cancel_event`, `_maybe_rerank`, full3/simple WAV extraction, Whisper parallel pool, rating, render to `data/tmp` then atomic replace into `output/` + `scenes.json` + clip cache writes | singleton `worker` (`Worker`) | `batches` (`refresh_batch_status`), `db`, `editor`, `features`, `media`, `notify`, `paths`, `pipeline`, `rating`, `scenes`, `settings`, `transcribe` |
+| `cleanup.py` | Windows Recycle Bin deletion via `ctypes` `SHFileOperationW` with `FOF_ALLOWUNDO` (never hard-deletes owner sources) | `recycle_files` | none |
+| `server.py` | FastAPI `app`, lifespan (`db.init_db`, dirs, `worker.start`), static mount, 35 HTTP endpoints (see `docs/API.md`), Range streaming for `final.mp4` with Windows share flags so replace works during playback, `editor_render` request validation, settings serialization & PUT patch rules | `app`, `build_batch_state`, `render_check`, `settings_payload` | `batches`, `cleanup`, `db`, `dialogs`, `editor`, `logs`, `media`, `notify`, `paths`, `pipeline`, `rating`, `scenes`, `settings`, `worker` |
+| `dialogs.py` | Native file open dialog (pywebview window binding or tkinter fallback) | `set_window`, `pick_files` | none |
+| `notify.py` | Notification abstraction with `set_sender(fn)` callback (tray balloon / toast) + event templates from settings | `notify`, `set_sender`, `fmt_size` | `settings` |
+| `tray.py` | pystray tray icon + custom tkinter popup menu (accent/theme aware) with Open / Quit actions, `start`/`stop`/`notify` | `Tray` | `settings` |
+| `logs.py` | Global console log ring buffer + JSONL file `data/logs/console.log`, tees `stdout`/`stderr`, hooks `sys.excepthook`/`threading.excepthook`, `logging` handler; `tail(after, limit, errors)` | `install`, `log`, `tail`, `log_path` | `paths` |
+
+### Frontend (`app/static/`)
+
+| File | Role |
+|---|---|
+| `index.html` | Minimal static shell: `style.css`, favicon `icon.ico`, topbar/nav containers, `#view` mount node, `#modal-root`, global tooltip node, `<script src="/static/app.js">` (classic script, globals in one scope) |
+| `app.js` (~3.6k lines) | Entire SPA: `I18N` (ru/en), `THEMES` (10), `LAYOUTS` (`stack`/`console`/`film`), `ICONS`, router + hash pages, batch page & polling, scene review/autoselect, result card & cleanup modal, settings & `#/dev` pages, editor module (`// ---------- editor ----------` section), custom dropdowns (`dd*`), global tooltip (`data-tip` / `data-tip-head`), `openModal`/`confirmModal`, `window.NR` debug/test hooks |
+| `style.css` | Hand-written CSS with CSS custom properties per `[data-theme]`, layout variants via `[data-layout]`, editor track/chips/cuts/markers styles. Some round-2 overrides appended at end of file (win by equal-specificity order). Uses CRLF line endings — prefer single-line edits or appended rules |
+| `icon.ico` | App & window icon (generated by `scripts/make_icon.py`, bundled in `app.spec`) |
+
+### Root, scripts & docs
+
+| Path | Purpose |
+|---|---|
+| `run.py` | PyInstaller script entry (`from app.__main__ import main; main()`) |
+| `start.bat` | Dev launcher (`.venv\Scripts\python.exe -m app %*`, falls back to `python` on PATH) |
+| `build.bat` | Self-bootstrapping PyInstaller wrapper: refuses to build while `%APP_NAME%.exe` is running, creates `.venv` (via `py -3.13` or `python`) if missing, verifies all required imports and installs `requirements-dev.txt` on failure, ensures `tools/ffmpeg` (via `scripts/get_ffmpeg.py`), preserves/restores `dist/<APP_NAME>/{data,output,.env}` across `--clean` build, and finally runs `<APP_NAME>.exe --verify-build` (imports `webview`, `faster_whisper`, etc. inside frozen exe and checks ffmpeg + static files). `%APP_NAME%` defaults to `Goldcut` in this repo |
+| `app.spec` | PyInstaller `onedir` windowed spec: output name from env `APP_NAME` (`Goldcut` set in this repo), site-packages from `sys.prefix`, strict `collect_all` (fails build if a required package is missing instead of skipping it) for faster_whisper/ctranslate2/onnxruntime/webview/pythonnet/clr_loader/av/tokenizers/huggingface_hub, `nvidia/*/bin` DLLs, `*.libs`, `tools/ffmpeg/bin/*.exe` |
+| `requirements.txt` / `requirements-dev.txt` | Pinned runtime deps (incl. CUDA cu12 wheels & pythonnet) and dev/build extras (`pyinstaller`) |
+| `.env.example` | Template for `.env` keys (empty values; real `.env` gitignored) |
+| `scripts/check_project.py` | Offline health gate: Python/spec AST syntax, top-level import DAG acyclicity, `node --check app.js`, I18N ru/en key parity + `{placeholder}` parity + no `—` in UI strings, no CDN URLs, `.env.example` keys empty |
+| `scripts/get_ffmpeg.py` | Installs `ffmpeg.exe` + `ffprobe.exe` (FFmpeg 7.1.1) into `tools/ffmpeg/bin` from pinned GitHub release zip (with `curl` fallback on Python TLS issues) or `--from <dir|zip>` offline copy; verifies binaries by running `-version` |
+| `build_installer.bat` / `installer/Goldcut.iss` | Release installer pipeline: runs `build.bat` (`--skip-build` reuses `dist/Goldcut`), finds or winget-installs Inno Setup 6, compiles `installer/Goldcut.iss` into `release/GoldcutSetup.exe` (per-user install into user-chosen folder, shortcuts, WebView2 auto-install, explicit exclusion of `.env`/`data`/`output` from package) |
+| `scripts/make_icon.py` | Regenerates `app/static/icon.ico` (Pillow) |
+| `docs/API.md`, `docs/DATA_MODEL.md`, `docs/FRONTEND.md`, `docs/BUILDING.md` | Deep-dive references linked at top of this file |
+
+## 5. End-to-end flows
+
+### 5.1 Analysis flow (`worker.enqueue("analyze", {file_id, batch_id})`)
+
+1. `add_files` (`POST /api/batches/{id}/files`) validates paths exist, dedupes by normalized abs path, inserts `files` rows (`pending`, `size`/`mtime` from `stat`), sorts `order_idx` via `natural_key` on filename, sets batch `analyzing` and enqueues `analyze` jobs via `worker.enqueue('analyze', file_id=..., batch_id=...)` (`enqueue(kind, **payload)`). ffprobe probing happens later inside the worker.
+2. Worker `analyze_file` (`worker.py`):
+   - `probe` via ffprobe → `probe.json` (duration, fps, resolution, audio track count, color tags), chooses `mode` (`full3` when 3+ tracks, else `simple`), updates `files` metadata.
+   - `signature.json` cache check (`size` + `mtime`): if unchanged and cached transcripts exist, reuses them instead of re-transcribing.
+   - Extracts 16 kHz mono PCM wavs (`voice1.wav`, `voice2.wav` for `full3`, `analysis.wav` for `simple`; optional `game.wav` envelope input) via ffmpeg.
+   - Transcribes via `transcribe.transcribe` with thread slot (`slot` per thread from `_slot_for_thread`); on CUDA VRAM failure falls back to shared GPU/CPU model under lock.
+   - Builds VAD intervals (`vad_intervals`) → `vad.json`, `build_scenes` into 15–150 s chunks (`scenes.py`).
+   - `pipeline.compute_features` (laughter/overlap/loudness/game envelope/motion) → `game_env.json` / `voice_env.json` / `motion_env.json` caches, `replace_scenes` replaces `scenes` rows in one transaction.
+   - `rating.rate_file` (skips cleanly with `rating_error` warning when no API key set — analysis still succeeds with `score = NULL`). `score_llm` = raw LLM score, `score` = clamped `LLM + feature_bonus`, hook fields (`hook`, `hook_start`, `hook_end`) matched via `match_hook`.
+   - `pipeline.apply_autoselect(batch_id)` sets `keep_auto` under target runtime; `keep_user` (owner overrides) is preserved unless explicitly reset.
+   - When all files in batch are ready: `_maybe_rerank` runs `rating.rerank_batch` once per unique input hash (`_rerank_<batch>.json` cache), then `refresh_batch_status` sets `batches.status = 'review'`.
+
+### 5.2 Full render (`worker.enqueue("render", {batch_id})`)
+
+`worker.render_job` builds plan from ready files + selected scenes (`keep_user` fallback `keep_auto`, hook window trimming via `scenes.selected_clips`), extracts per-track/mixed wavs, renders clips with NVENC (or x264 fallback) into `data/tmp/render_<batch_id>_<ts>/` using content-addressed `editor.make_clip_sig` (`data/cache/clips/<batch>/v_<key>.mp4` + `a_<key>.wav` — cached clips reused without re-encoding), concats video stream-copy + per-track/mixed audio concat, runs 2-pass `loudnorm` (`loudnorm_i`), encodes AAC 256k (`audio_bitrate` param) with `+faststart`, replaces `output/<Batch>/final.mp4` atomically via `replace_retry`, writes `scenes.json` (`clips` with `clip_key`, `final_start`, `source_start/end`, `duration`, `scene_ids`, `title`, `score`, plus `params` for re-renders and editor cuts), prunes stale cached clips and clears derived thumbs/waves, updates `batches.status` (`done` or previous `uploaded` semantics) and logs event. Temp render dir removed in `finally`; owner source videos are never modified or deleted by render.
+
+### 5.3 Editor model & editor render (`editor_render`)
+
+Frontend edits are **non-destructive overlays on the current `final.mp4` time axis** (`c.final_start`..`c.final_start + c.duration`):
+- `ED.clips[c].parts = [{a, b, on}]` with `a,b` relative to `c.final_start`. `ED.disabled` collects off intervals; Draft preview mode (`ED.mode = 'draft'`) skips them via `edSkipTime` in the rAF loop. `ED.added` is a Set of scene ids from "Outside final".
+- Rebuild (`POST .../editor/render` `{segments: [{uid, in, out, on: true}], add: [scene_id, ...]}`) enqueues `editor_render`.
+- `worker.editor_render_job` cuts enabled `in/out` pieces from cached clips (`editor.cut_piece`) or full cached clips without re-encoding, renders added scenes from source (only if source `_source_ok` size+mtime still matches), sorts pieces by `(files_order[file_id], source_start, is_added)` — **not** frontend list order — concats, loudnorms and swaps `final.mp4` (`final.prev.mp4` backup), syncs scene `keep_user` checkboxes with the new final, resets `uploaded` status, rewrites `scenes.json`. Frontend displays white schematic added blocks on timeline using `files_order` from `editor_state` so the placeholder location matches this sort order.
+
+### 5.4 Cleanup flow (`POST /api/batches/{id}/cleanup`)
+
+Requires `confirm: true`. Computes source files + optional `data/cache/clips/<batch>` (`drop_clips`), shows size in modal beforehand (`cleanup` preview info comes from `build_batch_state`/client). Moves source videos to **Windows Recycle Bin only** (`cleanup.recycle_files`), never hard-unlinks them. Marks batch `archived` (`archived_at`, `freed_bytes`). Archived batches can still be opened in Editor as long as cached clips exist (`editor.busy_reason` / `clips_ready` checks; missing cache disables rebuild with a clear note). Workdir wavs/transcripts cleanup rules are handled in `server.cleanup_batch` / `worker`.
+
+## 6. Invariants & safety rules (must never break)
+
+1. **Owner source files are sacred:** never modify, move, rename or hard-delete source videos. Never copy sources into the project directory. Only deletion path is Recycle Bin after explicit UI confirmation (`confirm=true`).
+2. **Secrets:** live only in `.env` next to app/exe (gitignored) or loaded into `llm_config`; never logged, never returned raw to the frontend (settings payload returns booleans `keys` for providers, not secret strings), never printed in tests/reports.
+3. **Subprocess calls:** always list of args, `shell=False`, `creationflags=CREATE_NO_WINDOW` on Windows (`media._flags()` or explicit flags in `editor.py`/`features.py`).
+4. **ffmpeg:** prefer bundled `tools/ffmpeg/bin` (7.1.1 — its NVENC works with NVIDIA driver 581; ffmpeg 9.x requires driver ≥610). Lookup order: bundled (frozen `_MEIPASS/tools/ffmpeg/bin` or `APP_DIR/tools/ffmpeg/bin`) → `PATH` (`shutil.which`).
+5. **UI rules:** strings via `I18N` (`ru` and `en` both, exact `{placeholder}` names), **no em dash `—` anywhere in UI strings** (use `·`, `-` or `:`), `esc()` on all dynamic text inserted into `innerHTML`, no CDN/external fonts/scripts, tooltips via `data-tip`/`data-tip-head`.
+6. **Worker vs HTTP:** HTTP handlers only touch SQLite/queue; state must survive process restart (`Worker.recover()` runs on `start()`). Renders never run concurrently with other renders; analysis uses bounded thread pool (1–3 slots) with separate Whisper model instances or shared lock.
+
+## 7. Verifying changes
+
+Run the offline gate after any code edit (from repo root):
+
+```bash
+.venv/Scripts/python.exe scripts/check_project.py
+```
+
+It checks Python/spec syntax, zero top-level import cycles, JS syntax (`node --check` when Node available), I18N ru/en key and placeholder parity + em-dash ban, absence of CDN assets, and empty keys in `.env.example`. It does not touch `data/` or network.
+
+For backend or editor changes, also run the app against a **temporary copied DB and temporary `paths`** (monkeypatch `paths.DATA_DIR`, `paths.DB_PATH`, `paths.WORK_DIR`, `paths.TMP_DIR`, `paths.CACHE_DIR`, `paths.ENV_PATH`, disable `worker.start`) rather than against real user data or by clicking render on real batches.

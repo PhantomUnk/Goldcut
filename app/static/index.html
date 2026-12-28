@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ru" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Нарезчик</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<div class="titlebar pywebview-drag-region" id="titlebar">
+  <div class="tb-brand">
+    <span class="mark" id="brand-mark"></span>
+    <span>Нарезчик</span>
+  </div>
+  <nav class="tb-nav" id="tb-nav">
+    <a href="#/" data-nav="batches"></a>
+    <a href="#/editor" data-nav="editor"></a>
+    <a href="#/settings" data-nav="settings"></a>
+  </nav>
+  <div class="tb-spacer"></div>
+  <div class="tb-actions">
+    <button class="tb-btn" id="btn-theme" tabindex="-1"></button>
+    <button class="tb-btn tb-lang" id="btn-lang" tabindex="-1"></button>
+    <span class="tb-sep"></span>
+    <button class="tb-btn win-btn" id="btn-min" tabindex="-1"></button>
+    <button class="tb-btn win-btn" id="btn-max" tabindex="-1"></button>
+    <button class="tb-btn win-btn close" id="btn-close" tabindex="-1"></button>
+  </div>
+</div>
+<main id="app"></main>
+<div id="drop-overlay" class="drop-overlay hidden">
+  <div class="drop-box"><span id="drop-icon"></span><span id="drop-text"></span></div>
+</div>
+<div id="toast" class="toast hidden"></div>
+<div id="modal-root"></div>
+<div id="render-fab-wrap" class="fab-wrap hidden">
+  <div id="render-pop" class="fab-pop"></div>
+  <button id="render-fab" class="fab-btn" type="button"></button>
+</div>
+<div id="resize-grip" class="resize-grip"></div>
+<script src="/static/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,1164 @@
+import json
+import os
+import queue
+import re
+import shutil
+import threading
+import time
+import traceback
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+from . import db, editor, features as feat_mod, media, notify, paths, pipeline, rating, scenes as scenes_mod, settings, transcribe
+from .batches import refresh_batch_status
+
+
+class Worker:
+    def __init__(self):
+        self.q = queue.Queue()
+        self.thread = threading.Thread(target=self._loop, name="worker", daemon=True)
+        self.current = None
+        self.cancel_event = threading.Event()
+        self.parallel = 1
+        self.executor = None
+        self._futures = set()
+        self._fut_lock = threading.Lock()
+        self._slot_map = {}
+        self._slot_lock = threading.Lock()
+
+    def start(self):
+        try:
+            cfg = settings.get_app_settings().get("transcribe") or {}
+            self.parallel = max(1, min(3, int(cfg.get("parallel", 2))))
+        except Exception:
+            self.parallel = 2
+        self.executor = ThreadPoolExecutor(max_workers=self.parallel, thread_name_prefix="analyze")
+        self.recover()
+        self.thread.start()
+
+    def set_parallel(self, n: int):
+        try:
+            n = max(1, min(3, int(n)))
+        except (TypeError, ValueError):
+            return
+        if n == self.parallel or self.executor is None:
+            return
+        with self._fut_lock:
+            busy = bool(self._futures)
+        if busy:
+            return
+        try:
+            self.executor.shutdown(wait=False)
+        except Exception:
+            pass
+        self.parallel = n
+        self._slot_map = {}
+        self.executor = ThreadPoolExecutor(max_workers=self.parallel, thread_name_prefix="analyze")
+
+    def _slot_for_thread(self) -> int:
+        if self.parallel <= 1:
+            return 0
+        name = threading.current_thread().name
+        with self._slot_lock:
+            if name not in self._slot_map:
+                self._slot_map[name] = len(self._slot_map) % self.parallel
+            return self._slot_map[name]
+
+    def _analyze_safe(self, payload):
+        try:
+            self.analyze_file(payload["file_id"])
+        except Exception as e:
+            traceback.print_exc()
+            db.log_event(payload.get("batch_id"), f"Внутренняя ошибка анализа: {e}", "error")
+
+    def _on_fut_done(self, fut):
+        with self._fut_lock:
+            self._futures.discard(fut)
+
+    def _drain(self):
+        while True:
+            with self._fut_lock:
+                futs = list(self._futures)
+            if not futs:
+                return
+            for f in futs:
+                try:
+                    f.result()
+                except Exception:
+                    pass
+
+    def recover(self):
+        # прерванные перезапуском задачи возвращаем в очередь
+        db.execute("UPDATE files SET status='pending', stage='', stage_detail='', progress=0 WHERE status='analyzing'")
+        db.execute("UPDATE batches SET status='review', stage='', stage_detail='', progress=0 WHERE status='rendering'")
+        for f in db.query("SELECT id, batch_id FROM files WHERE status='pending' ORDER BY id"):
+            b = db.query_one("SELECT status FROM batches WHERE id=?", (f["batch_id"],))
+            if b and b["status"] != "archived":
+                self.q.put(("analyze", {"file_id": f["id"], "batch_id": f["batch_id"]}))
+        try:
+            for b in db.query("SELECT id, status FROM batches"):
+                if b["status"] in ("draft", "analyzing", "review"):
+                    refresh_batch_status(b["id"])
+        except Exception:
+            pass
+
+    def enqueue(self, kind, **payload):
+        self.q.put((kind, payload))
+
+    def _loop(self):
+        while True:
+            kind, payload = self.q.get()
+            try:
+                if kind == "analyze":
+                    fut = self.executor.submit(self._analyze_safe, payload)
+                    with self._fut_lock:
+                        self._futures.add(fut)
+                    fut.add_done_callback(self._on_fut_done)
+                else:
+                    self.current = (kind, payload)
+                    self._drain()
+                    if kind == "rate":
+                        self.rate_job(payload["batch_id"], payload.get("file_id"), payload.get("force", False))
+                    elif kind == "render":
+                        self.render_job(payload["batch_id"])
+                    elif kind == "editor_render":
+                        self.editor_render_job(payload["batch_id"], payload.get("payload") or {})
+            except Exception as e:
+                traceback.print_exc()
+                db.log_event(payload.get("batch_id"), f"Внутренняя ошибка воркера: {e}", "error")
+            finally:
+                self.current = None
+                self.q.task_done()
+
+    # ---------- анализ ----------
+
+    def analyze_file(self, file_id: int):
+        f = db.query_one("SELECT * FROM files WHERE id=?", (file_id,))
+        if not f:
+            return
+        batch = db.query_one("SELECT * FROM batches WHERE id=?", (f["batch_id"],))
+        if not batch or batch["status"] == "archived":
+            return
+        wd = paths.WORK_DIR / str(file_id)
+        wd.mkdir(parents=True, exist_ok=True)
+
+        def progress(stage, pct, detail=""):
+            db.execute(
+                "UPDATE files SET stage=?, stage_detail=?, progress=? WHERE id=?",
+                (stage, detail, round(max(0.0, min(100.0, pct)), 1), file_id),
+            )
+
+        db.execute(
+            "UPDATE files SET status='analyzing', stage='probe', stage_detail='', progress=0, error=NULL, rating_error=NULL WHERE id=?",
+            (file_id,),
+        )
+        try:
+            src = Path(f["path"])
+            if not src.is_file():
+                raise media.MediaError(f"Исходник не найден: {src}")
+            sig = {"size": src.stat().st_size, "mtime": src.stat().st_mtime}
+            sig_path = wd / "signature.json"
+            old = None
+            if sig_path.exists():
+                try:
+                    old = json.loads(sig_path.read_text("utf-8"))
+                except Exception:
+                    old = None
+            if old != sig:
+                for p in wd.iterdir():
+                    if p.is_file():
+                        p.unlink()
+                sig_path.write_text(json.dumps(sig), "utf-8")
+
+            # 1) probe
+            probe_path = wd / "probe.json"
+            if probe_path.exists():
+                info = json.loads(probe_path.read_text("utf-8"))
+            else:
+                info = media.probe(src)
+                probe_path.write_text(json.dumps(info, ensure_ascii=False), "utf-8")
+            n_audio = int(info.get("audio_tracks") or 0)
+            if n_audio < 1:
+                raise media.MediaError("В файле нет аудиодорожек · нарезка по речи невозможна")
+            mode = "full3" if n_audio >= 3 else "simple"
+            db.execute(
+                "UPDATE files SET duration=?, fps=?, width=?, height=?, audio_tracks=?, mode=? WHERE id=?",
+                (info["duration"], info["fps"], info["width"], info["height"], n_audio, mode, file_id),
+            )
+            f.update({"duration": info["duration"], "mode": mode, "name": f["name"]})
+
+            app_s = settings.get_app_settings()
+            whisper_model = app_s.get("whisper_model") or "large-v3-turbo"
+            fallback_model = app_s.get("whisper_fallback_model") or "medium"
+            tcfg = app_s.get("transcribe") or {}
+            language = tcfg.get("language") or "auto"
+            if str(language).lower() == "auto":
+                language = None
+            try:
+                beam_size = max(1, min(10, int(tcfg.get("beam_size", 5))))
+            except (TypeError, ValueError):
+                beam_size = 5
+            vad_filter = bool(tcfg.get("vad_filter", True))
+            slot = self._slot_for_thread()
+
+            # 2) аудио для анализа
+            progress("audio", 3, "Подготовка аудио")
+            if mode == "full3":
+                wavs = [wd / "voice1.wav", wd / "voice2.wav"]
+                for i, w in enumerate(wavs):
+                    if not w.exists():
+                        media.extract_wav(src, i, w)
+                game_wav = wd / "game.wav"
+                if not game_wav.exists() and int(info.get("audio_tracks") or 0) >= 3:
+                    try:
+                        media.extract_wav(src, 2, game_wav)
+                    except Exception:
+                        pass
+            else:
+                wavs = [wd / "analysis.wav"]
+                if not wavs[0].exists():
+                    media.extract_mix_wav(src, n_audio, wavs[0])
+
+            # 3) транскрипция
+            progress("transcribe", 8, "Загрузка модели распознавания речи")
+            if mode == "full3":
+                names = ["transcript_voice1.json", "transcript_voice2.json"]
+            else:
+                names = ["transcript.json"]
+            transcripts = []
+            for i, (wav, name) in enumerate(zip(wavs, names)):
+                tp = wd / name
+                if tp.exists():
+                    transcripts.append(json.loads(tp.read_text("utf-8")))
+                else:
+                    def cb(frac, i=i):
+                        overall = 8 + 47 * ((i + frac) / len(wavs))
+                        progress("transcribe", overall, f"Распознавание речи: дорожка {i + 1} из {len(wavs)}")
+
+                    res = transcribe.transcribe(
+                        wav, whisper_model, fallback_model, language, beam_size=beam_size, vad_filter=vad_filter, progress_cb=cb, slot=slot
+                    )
+                    tp.write_text(json.dumps(res, ensure_ascii=False), "utf-8")
+                    transcripts.append(res)
+
+            # 4) VAD
+            progress("vad", 57, "Поиск речи")
+            vad_path = wd / "vad.json"
+            if vad_path.exists():
+                vad = json.loads(vad_path.read_text("utf-8"))
+            else:
+                per = [transcribe.vad_intervals(wav) for wav in wavs]
+                speech = []
+                for iv in per:
+                    speech.extend(iv)
+                vad = {"per_track": per, "speech": speech}
+                vad_path.write_text(json.dumps(vad), "utf-8")
+            speech = vad.get("speech") or []
+
+            # 5) сцены (огибающие громкости, движение, границы по фразам и тихим местам, признаки)
+            progress("scenes", 59, "Анализ громкости")
+            fcfg = app_s.get("features") or {}
+            feat_enabled = bool(fcfg.get("enabled", True))
+            game_db = None
+            gep = wd / "game_env.json"
+            if mode == "full3" and (wd / "game.wav").exists():
+                if gep.exists():
+                    try:
+                        game_db = json.loads(gep.read_text("utf-8")).get("db")
+                    except Exception:
+                        game_db = None
+                if game_db is None:
+                    game_db = feat_mod.wav_env_db(wd / "game.wav")
+                    gep.write_text(json.dumps({"step": feat_mod.STEP, "db": game_db}), "utf-8")
+            voice_envs = []
+            if feat_enabled:
+                vep = wd / "voice_env.json"
+                if vep.exists():
+                    try:
+                        voice_envs = json.loads(vep.read_text("utf-8")).get("voices") or []
+                    except Exception:
+                        voice_envs = []
+                if not voice_envs:
+                    voice_envs = [feat_mod.wav_env_db(w) for w in wavs]
+                    vep.write_text(json.dumps({"step": feat_mod.STEP, "voices": voice_envs}), "utf-8")
+            motion_vals, motion_fps = None, 1.0
+            if feat_enabled and fcfg.get("motion"):
+                mp = wd / "motion_env.json"
+                if mp.exists():
+                    try:
+                        mj = json.loads(mp.read_text("utf-8"))
+                        motion_vals, motion_fps = mj.get("vals"), float(mj.get("fps") or 1.0)
+                    except Exception:
+                        motion_vals = None
+                if motion_vals is None:
+                    progress("scenes", 59.5, "Анализ движения")
+                    motion_vals = feat_mod.motion_env(media.require_tool("ffmpeg"), src, flags=media._flags())
+                    mp.write_text(json.dumps({"fps": 1.0, "vals": motion_vals}), "utf-8")
+            progress("scenes", 61, "Нарезка на сцены")
+            sp = settings.batch_settings(batch)["scene"]
+            scene_list = scenes_mod.build_scenes(
+                speech,
+                info["duration"],
+                pause_split=sp["pause_split"],
+                max_scene=sp["max_scene"],
+                min_scene=sp["min_scene"],
+                pad_before=sp["pad_before"],
+                pad_after=sp["pad_after"],
+            )
+            segs = [sg for tr_ in transcripts for sg in (tr_.get("segments") or [])]
+            _speakers = ["Я", "Друг"] if mode == "full3" else ["Голос"]
+            tr_pairs = [(spk, tr_.get("segments") or []) for spk, tr_ in zip(_speakers, transcripts)]
+            scene_list = scenes_mod.adjust_boundaries(
+                scene_list, [(float(x.get("start", 0)), float(x.get("end", 0))) for x in segs], info["duration"]
+            )
+            scene_list = scenes_mod.shift_boundaries_to_quiet(scene_list, game_db)
+            feats_list = None
+            if feat_enabled:
+                try:
+                    feats_list = [
+                        feat_mod.scene_features(sc, tr_pairs, vad.get("per_track"), voice_envs, game_db, motion_vals, motion_fps)
+                        for sc in scene_list
+                    ]
+                except Exception:
+                    feats_list = None
+            pipeline.replace_scenes(file_id, scene_list, feats_list)
+
+            # 6) оценка сцен (S3)
+            progress("rate", 64, "Оценка сцен")
+            rating_error = None
+            try:
+                rating_error = rating.rate_file(
+                    file_id,
+                    force=False,
+                    progress_cb=lambda frac: progress("rate", 64 + 34 * frac, "Оценка сцен через LLM"),
+                )
+            except Exception as e:
+                rating_error = f"Ошибка оценки сцен: {e}"
+            if rating_error:
+                db.execute("UPDATE files SET rating_error=? WHERE id=?", (rating_error, file_id))
+
+            pipeline.apply_autoselect(batch["id"])
+            db.execute(
+                "UPDATE files SET status='ready', stage='', stage_detail='', progress=100, error=NULL WHERE id=?",
+                (file_id,),
+            )
+            if scene_list and scene_list[0].get("no_speech"):
+                db.log_event(batch["id"], f"{f['name']}: речь не найдена · сделана одна сцена на весь файл", "warn")
+            db.log_event(batch["id"], f"Анализ завершён: {f['name']} · сцен: {len(scene_list)}")
+            notify.notify("analysis_done", name=f["name"], n=len(scene_list))
+        except Exception as e:
+            db.execute("DELETE FROM scenes WHERE file_id=?", (file_id,))
+            db.execute(
+                "UPDATE files SET status='error', stage='', stage_detail='', progress=0, error=? WHERE id=?",
+                (str(e), file_id),
+            )
+            db.log_event(f["batch_id"], f"Ошибка анализа «{f['name']}»: {e}", "error")
+            notify.notify("analysis_error", name=f["name"], err=str(e)[:120])
+            traceback.print_exc()
+        finally:
+            try:
+                refresh_batch_status(f["batch_id"])
+                b2 = db.query_one("SELECT name, status FROM batches WHERE id=?", (f["batch_id"],))
+                if b2 and b2["status"] == "review":
+                    self._maybe_rerank(f["batch_id"])
+                    if batch.get("status") == "analyzing":
+                        notify.notify("batch_ready", name=b2["name"] or f["name"])
+            except Exception:
+                pass
+
+    def _maybe_rerank(self, batch_id: int):
+        try:
+            files = db.query("SELECT status FROM files WHERE batch_id=?", (batch_id,))
+            if not files or any(f["status"] in ("pending", "analyzing") for f in files):
+                return
+            if not any(f["status"] == "ready" for f in files):
+                return
+            err = rating.rerank_batch(batch_id)
+            if err:
+                db.log_event(batch_id, err, "warn")
+                return
+            pipeline.apply_autoselect(batch_id)
+        except Exception:
+            traceback.print_exc()
+
+    # ---------- повторная оценка ----------
+
+    def rate_job(self, batch_id: int, file_id=None, force: bool = False):
+        b = db.query_one("SELECT * FROM batches WHERE id=?", (batch_id,))
+        if not b or b["status"] == "archived":
+            return
+        files = db.query("SELECT * FROM files WHERE batch_id=? AND status='ready' ORDER BY order_idx", (batch_id,))
+        if file_id is not None:
+            files = [f for f in files if f["id"] == file_id]
+        for f in files:
+            if not f.get("duration"):
+                continue
+            fid = f["id"]
+            db.execute("UPDATE files SET status='analyzing', stage='rate', stage_detail='Оценка сцен', progress=0, rating_error=NULL WHERE id=?", (fid,))
+            try:
+                def cb(frac, fid=fid):
+                    db.execute(
+                        "UPDATE files SET progress=? WHERE id=?",
+                        (round(64 + 34 * frac, 1), fid),
+                    )
+
+                err = rating.rate_file(fid, force=force, progress_cb=cb)
+                if err:
+                    db.execute("UPDATE files SET rating_error=? WHERE id=?", (err, fid))
+                pipeline.apply_autoselect(batch_id)
+                db.execute("UPDATE files SET status='ready', stage='', stage_detail='', progress=100 WHERE id=?", (fid,))
+                db.log_event(batch_id, f"Сцены оценены заново: {f['name']}")
+                notify.notify("rating_done", name=f["name"])
+            except Exception as e:
+                db.execute(
+                    "UPDATE files SET status='error', stage='', stage_detail='', progress=0, error=? WHERE id=?",
+                    (f"Ошибка оценки сцен: {e}", fid),
+                )
+                db.log_event(batch_id, f"Ошибка оценки «{f['name']}»: {e}", "error")
+                traceback.print_exc()
+        try:
+            files = db.query("SELECT status FROM files WHERE batch_id=?", (batch_id,))
+            if files and not any(f["status"] in ("pending", "analyzing") for f in files):
+                self._maybe_rerank(batch_id)
+        except Exception:
+            traceback.print_exc()
+        try:
+            refresh_batch_status(batch_id)
+        except Exception:
+            pass
+
+    # ---------- сборка итога ----------
+
+    def _file_lufs(self, f: dict) -> dict:
+        wd = pipeline.workdir(f["id"])
+        wd.mkdir(parents=True, exist_ok=True)
+        p = wd / "lufs.json"
+        sig = f"{f['size']}:{f['mtime']}"
+        data = {}
+        if p.exists():
+            try:
+                data = json.loads(p.read_text("utf-8"))
+            except Exception:
+                data = {}
+        if data.get("sig") != sig:
+            data = {"sig": sig, "lufs": {}}
+            mode = f.get("mode") or ("full3" if int(f.get("audio_tracks") or 0) >= 3 else "simple")
+            tracks = 3 if mode == "full3" else int(f.get("audio_tracks") or 1)
+            tracks = min(tracks, int(f.get("audio_tracks") or tracks))
+            for i in range(tracks):
+                data["lufs"][str(i)] = media.measure_lufs(f["path"], i)
+            p.write_text(json.dumps(data, ensure_ascii=False), "utf-8")
+        return data.get("lufs") or {}
+
+    def _batch_output_dir(self, b: dict, batch_id: int) -> Path:
+        if b.get("output_dir"):
+            return Path(b["output_dir"])
+        root = settings.output_root()
+        raw = (b["name"] or "Партия").strip()
+        safe = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", raw).strip(" .") or "Партия"
+        other = db.query("SELECT output_dir FROM batches WHERE output_dir IS NOT NULL AND id<>?", (batch_id,))
+        used = {os.path.normcase(str(Path(r["output_dir"]))) for r in other}
+        base = root / safe
+        cand = base
+        i = 1
+        while True:
+            s = str(cand)
+            if os.path.normcase(s) not in used and (not cand.exists() or not any(cand.iterdir())):
+                break
+            i += 1
+            cand = Path(f"{base}-{i}")
+        db.execute("UPDATE batches SET output_dir=? WHERE id=?", (str(cand), batch_id))
+        return cand
+
+    def render_job(self, batch_id: int):
+        b = db.query_one("SELECT * FROM batches WHERE id=?", (batch_id,))
+        if not b:
+            return
+        if self.cancel_event.is_set():
+            self.cancel_event.clear()
+            db.execute("UPDATE batches SET status='review', stage='', stage_detail='', progress=0 WHERE id=?", (batch_id,))
+            db.log_event(batch_id, "Сборка отменена", "warn")
+            notify.notify("render_cancelled", name=b["name"] or "-")
+            return
+        self.cancel_event.clear()
+        tmp = paths.TMP_DIR / f"render_{batch_id}_{int(time.time())}"
+        tmp.mkdir(parents=True, exist_ok=True)
+        tmp_final = None
+        try:
+            files = db.query("SELECT * FROM files WHERE batch_id=? ORDER BY order_idx, id", (batch_id,))
+            ready = [f for f in files if f["status"] == "ready"]
+            hook_cfg = settings.get_app_settings().get("hook_trim") or {}
+            plan = []
+            for f in ready:
+                scs = db.query("SELECT * FROM scenes WHERE file_id=? ORDER BY idx", (f["id"],))
+                seld = []
+                for sc in scs:
+                    keep = sc["keep_user"] if sc["keep_user"] is not None else sc["keep_auto"]
+                    if keep:
+                        seld.append(
+                            {
+                                "id": sc["id"],
+                                "start": sc["start_sec"],
+                                "end": sc["end_sec"],
+                                "duration": sc["duration"],
+                                "title": sc.get("title") or "",
+                                "summary": sc.get("summary") or "",
+                                "hook": sc.get("hook"),
+                                "hook_start": sc.get("hook_start"),
+                                "hook_end": sc.get("hook_end"),
+                                "type": sc.get("type"),
+                                "score": sc.get("score"),
+                            }
+                        )
+                for c in scenes_mod.selected_clips(seld, hook_cfg):
+                    plan.append((f, c))
+            if not plan:
+                raise media.MediaError("Нет выбранных сцен для сборки")
+            for f in ready:
+                p = Path(f["path"])
+                if not p.is_file():
+                    raise media.MediaError(f"Исходник не найден: {p}")
+                stt = p.stat()
+                if stt.st_size != f["size"] or abs(stt.st_mtime - f["mtime"]) > 1.5:
+                    raise media.MediaError(f"Исходник «{f['name']}» изменился на диске · перезапустите его анализ")
+
+            bset = settings.batch_settings(b)
+            sound = bset["sound"]
+            sliders = [float(x) for x in (sound.get("gains_db") or [0, 0, 0])]
+            sliders += [0.0] * (8 - len(sliders))
+            fade = float(sound.get("fade_seconds") if sound.get("fade_seconds") is not None else 0.1)
+            game_offset = float(sound.get("game_offset_db") if sound.get("game_offset_db") is not None else 8.0)
+            norm_i = float(sound.get("loudnorm_i") if sound.get("loudnorm_i") is not None else -16.0)
+            app_s = settings.get_app_settings()
+            presets = settings.quality_presets()
+            preset = presets.get(b["quality_preset"], presets["quality"])
+            cq = int(preset["cq"])
+            rcfg = app_s.get("render") or {}
+            encoder = media.probe_encoder()
+            if encoder != "nvenc":
+                db.log_event(batch_id, "NVENC недоступен · кодирую через libx264 (медленнее)", "warn")
+
+            ref = plan[0][0]
+            ref_fps = float(ref.get("fps") or 30.0) or 30.0
+            ref_w, ref_h = int(ref.get("width") or 1920), int(ref.get("height") or 1080)
+            mixed = any(
+                abs(float(f.get("fps") or ref_fps) - ref_fps) > 0.01
+                or int(f.get("width") or ref_w) != ref_w
+                or int(f.get("height") or ref_h) != ref_h
+                for f, _ in plan
+            )
+            if mixed:
+                db.log_event(batch_id, f"Файлы разного разрешения/fps · привожу все клипы к {ref_w}×{ref_h} @ {ref_fps:.3f} fps")
+
+            lufs_by_file = {}
+            for f in ready:
+                if any(ff["id"] == f["id"] for ff, _ in plan):
+                    lufs_by_file[f["id"]] = self._file_lufs(f)
+
+            total = len(plan)
+            v_items, a_items, clips_meta = [], [], []
+            final_t = 0.0
+            cdir = editor.clips_dir(batch_id)
+            cdir.mkdir(parents=True, exist_ok=True)
+            for k, (f, c) in enumerate(plan, 1):
+                if self.cancel_event.is_set():
+                    raise media.Cancelled()
+                db.execute(
+                    "UPDATE batches SET stage='render', stage_detail=?, progress=? WHERE id=?",
+                    (
+                        f"Клип {k} из {total}: {f['name']} {scenes_mod.hms(c['start'])}–{scenes_mod.hms(c['end'])}",
+                        round((k - 1) / total * 90, 1),
+                        batch_id,
+                    ),
+                )
+                fps = ref_fps if mixed else float(f.get("fps") or ref_fps)
+                n = max(1, round((c["end"] - c["start"]) * fps))
+                dur = n / fps
+                mode = f.get("mode") or ("full3" if int(f.get("audio_tracks") or 0) >= 3 else "simple")
+                ntr = 3 if mode == "full3" else int(f.get("audio_tracks") or 1)
+                lufs = lufs_by_file.get(f["id"], {})
+                if mode == "full3":
+                    targets = [-20.0, -20.0, -20.0 - game_offset]
+                else:
+                    targets = [-20.0] + [-20.0 - game_offset] * 7
+                gains = []
+                for i in range(ntr):
+                    m = lufs.get(str(i))
+                    if m is None or m < -60:
+                        gains.append(0.0)
+                    else:
+                        g = targets[i] - m + sliders[i]
+                        gains.append(max(-30.0, min(30.0, g)))
+                color_tags = None
+                try:
+                    color_tags = json.loads((pipeline.workdir(f["id"]) / "probe.json").read_text("utf-8")).get("color_tags")
+                except Exception:
+                    color_tags = None
+                vf = None
+                if mixed:
+                    vf = (
+                        f"scale={ref_w}:{ref_h}:force_original_aspect_ratio=decrease,"
+                        f"pad={ref_w}:{ref_h}:(ow-iw)/2:(oh-ih)/2,fps={ref_fps:.6f}"
+                    )
+                key = editor.make_clip_sig(f, c["start"], c["end"], fps, cq, encoder, fade, gains, mode, vf, color_tags, rcfg)
+                v_cached = editor.clip_file(batch_id, key, "v")
+                w_cached = editor.clip_file(batch_id, key, "a")
+                if not (
+                    v_cached.exists() and w_cached.exists()
+                    and v_cached.stat().st_size > 0 and w_cached.stat().st_size > 0
+                ):
+                    v = tmp / f"v{k:04d}.mp4"
+                    w = tmp / f"a{k:04d}.wav"
+
+                    def clip_progress(frac, k=k):
+                        db.execute(
+                            "UPDATE batches SET progress=? WHERE id=?",
+                            (round(((k - 1) + frac) / total * 90, 1), batch_id),
+                        )
+
+                    media.render_clip(
+                        f["path"], c["start"], c["end"], fps, n, gains, ntr, mode, cq, v, w, fade,
+                        encoder, color_tags, vf, clip_progress, self.cancel_event, rcfg,
+                    )
+                    os.replace(v, v_cached)
+                    os.replace(w, w_cached)
+                else:
+                    db.execute(
+                        "UPDATE batches SET progress=? WHERE id=?",
+                        (round(k / total * 90, 1), batch_id),
+                    )
+                v_items.append((v_cached, dur))
+                a_items.append((w_cached, dur))
+                clips_meta.append(
+                    {
+                        "file": f["name"],
+                        "file_id": f["id"],
+                        "source_start": c["start"],
+                        "source_end": c["end"],
+                        "final_start": round(final_t, 3),
+                        "duration": round(dur, 3),
+                        "title": c["title"],
+                        "summary": c.get("summary") or "",
+                        "type": c.get("type"),
+                        "score": c.get("score"),
+                        "hook": c.get("hook"),
+                        "scene_ids": c["scene_ids"],
+                        "clip_key": key,
+                        "trimmed": bool(c.get("trimmed")),
+                    }
+                )
+                final_t += dur
+
+            db.execute(
+                "UPDATE batches SET stage='concat', stage_detail='Склейка звука', progress=90 WHERE id=?",
+                (batch_id,),
+            )
+            mix_wav = tmp / "mix.wav"
+            media.concat_audio(a_items, mix_wav, tmp / "a.txt")
+            if self.cancel_event.is_set():
+                raise media.Cancelled()
+            db.execute(
+                "UPDATE batches SET stage='loudnorm', stage_detail='Нормализация громкости', progress=93 WHERE id=?",
+                (batch_id,),
+            )
+            ln = media.measure_loudnorm(mix_wav, norm_i)
+            if self.cancel_event.is_set():
+                raise media.Cancelled()
+            db.execute(
+                "UPDATE batches SET stage='finalize', stage_detail='Финальная сборка', progress=96 WHERE id=?",
+                (batch_id,),
+            )
+            out_dir = self._batch_output_dir(db.query_one("SELECT * FROM batches WHERE id=?", (batch_id,)), batch_id)
+            out_dir.mkdir(parents=True, exist_ok=True)
+            tmp_final = out_dir / "final.tmp.mp4"
+            media.assemble_final(v_items, mix_wav, tmp_final, tmp / "v.txt", ln, norm_i, audio_bitrate=str(rcfg.get("audio_bitrate") or "256k"))
+            editor.replace_retry(tmp_final, out_dir / "final.mp4")
+
+            meta = {
+                "batch": b["name"],
+                "generated_at": db.now(),
+                "total_duration": round(final_t, 3),
+                "clips": clips_meta,
+                "params": {
+                    "fps": ref_fps,
+                    "mixed": mixed,
+                    "ref_w": ref_w,
+                    "ref_h": ref_h,
+                    "cq": cq,
+                    "encoder": encoder,
+                    "audio_bitrate": str(rcfg.get("audio_bitrate") or "256k"),
+                    "loudnorm_i": norm_i,
+                    "render": {k: rcfg.get(k) for k in ("nvenc_preset", "lookahead", "maxrate", "bufsize")},
+                    "sound": {
+                        "gains_db": sliders[:3],
+                        "fade_seconds": fade,
+                        "game_offset_db": game_offset,
+                        "loudnorm_i": norm_i,
+                    },
+                },
+            }
+            (out_dir / "scenes.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1), "utf-8")
+            editor.prune_clips(batch_id, [c["clip_key"] for c in clips_meta if c.get("clip_key")])
+            editor.clear_derived(batch_id)
+            try:
+                old_desc = out_dir / "description.txt"
+                if old_desc.exists():
+                    old_desc.unlink()
+            except Exception:
+                pass
+            db.execute(
+                "UPDATE batches SET status='done', stage='', stage_detail='', progress=100, error=NULL, output_dir=?, "
+                "updated_at=?, uploaded_at=NULL, upload_url=NULL WHERE id=?",
+                (str(out_dir), db.now(), batch_id),
+            )
+            db.log_event(batch_id, f"Итог собран: {out_dir / 'final.mp4'} · клипов: {total}, {final_t / 60:.1f} мин")
+            notify.notify("render_done", name=b["name"] or "-", minutes=f"{final_t / 60:.1f}", size=int((out_dir / "final.mp4").stat().st_size))
+        except media.Cancelled:
+            shutil.rmtree(tmp, ignore_errors=True)
+            if tmp_final is not None:
+                try:
+                    tmp_final.unlink(missing_ok=True)
+                except Exception:
+                    pass
+            db.execute("UPDATE batches SET status='review', stage='', stage_detail='', progress=0 WHERE id=?", (batch_id,))
+            db.log_event(batch_id, "Сборка отменена", "warn")
+            notify.notify("render_cancelled", name=b["name"] or "-")
+        except Exception as e:
+            shutil.rmtree(tmp, ignore_errors=True)
+            if tmp_final is not None:
+                try:
+                    tmp_final.unlink(missing_ok=True)
+                except Exception:
+                    pass
+            db.execute(
+                "UPDATE batches SET status='review', stage='', stage_detail='', progress=0, error=? WHERE id=?",
+                (str(e), batch_id),
+            )
+            db.log_event(batch_id, f"Ошибка сборки: {e}", "error")
+            notify.notify("render_error", name=b["name"] or "-", err=str(e)[:120])
+            traceback.print_exc()
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    # ---------- пересборка итога из редактора ----------
+
+    def editor_render_job(self, batch_id: int, payload: dict):
+        b = db.query_one("SELECT * FROM batches WHERE id=?", (batch_id,))
+        if not b:
+            return
+        prev = payload.get("prev") or {}
+        prev_status = prev.get("status") or "done"
+        prev_uploaded_at = prev.get("uploaded_at")
+        prev_upload_url = prev.get("upload_url")
+
+        def restore(error=None):
+            db.execute(
+                "UPDATE batches SET status=?, stage='', stage_detail='', progress=0, error=?, uploaded_at=?, upload_url=?, updated_at=? WHERE id=?",
+                (prev_status, error, prev_uploaded_at, prev_upload_url, db.now(), batch_id),
+            )
+
+        if self.cancel_event.is_set():
+            self.cancel_event.clear()
+            restore()
+            db.log_event(batch_id, "Пересборка из редактора отменена", "warn")
+            notify.notify("render_cancelled", name=b["name"] or "-")
+            return
+        self.cancel_event.clear()
+        out_dir = Path(b["output_dir"]) if b.get("output_dir") else None
+        tmp = paths.TMP_DIR / f"edit_{batch_id}_{int(time.time())}"
+        tmp.mkdir(parents=True, exist_ok=True)
+        tmp_final = None
+        try:
+            if not out_dir or not (out_dir / "final.mp4").exists() or not (out_dir / "scenes.json").exists():
+                raise media.MediaError("Нет собранного итога для пересборки")
+            final = out_dir / "final.mp4"
+            meta = json.loads((out_dir / "scenes.json").read_text("utf-8"))
+            clips = meta.get("clips") or []
+            if not clips:
+                raise media.MediaError("В данных итога нет клипов")
+            params = dict(meta.get("params") or {})
+            app_s = settings.get_app_settings()
+            bset = settings.batch_settings(b)
+            sound = dict(params.get("sound") or bset.get("sound") or {})
+            sliders = [float(x) for x in (sound.get("gains_db") or [0, 0, 0])]
+            sliders += [0.0] * (8 - len(sliders))
+            fade = float(sound.get("fade_seconds") if sound.get("fade_seconds") is not None else 0.1)
+            game_offset = float(sound.get("game_offset_db") if sound.get("game_offset_db") is not None else 8.0)
+            norm_i = float(
+                params.get("loudnorm_i")
+                if params.get("loudnorm_i") is not None
+                else (sound.get("loudnorm_i") if sound.get("loudnorm_i") is not None else -16.0)
+            )
+            presets = settings.quality_presets()
+            cq = int(params.get("cq") or presets.get(b["quality_preset"], presets["quality"])["cq"])
+            rcfg = params.get("render") or (app_s.get("render") or {})
+            encoder = params.get("encoder") or media.probe_encoder()
+            audio_bitrate = str(params.get("audio_bitrate") or rcfg.get("audio_bitrate") or "256k")
+            try:
+                finfo = media.probe(final)
+            except Exception:
+                finfo = {}
+            ref_fps = float(params.get("fps") or finfo.get("fps") or 30.0) or 30.0
+            mixed = bool(params.get("mixed"))
+            ref_w = int(params.get("ref_w") or finfo.get("width") or 1920)
+            ref_h = int(params.get("ref_h") or finfo.get("height") or 1080)
+            files_rows = db.query("SELECT * FROM files WHERE batch_id=? ORDER BY order_idx, id", (batch_id,))
+            files_by_id = {f["id"]: f for f in files_rows}
+            files_by_name = {f["name"]: f for f in files_rows}
+            files_order = {f["id"]: i for i, f in enumerate(files_rows)}
+            cdir = editor.clips_dir(batch_id)
+            cdir.mkdir(parents=True, exist_ok=True)
+
+            def source_ok(f):
+                if not f:
+                    return False
+                try:
+                    p = Path(f["path"])
+                    if not p.is_file():
+                        return False
+                    st = p.stat()
+                    return st.st_size == f["size"] and abs(st.st_mtime - f["mtime"]) <= 1.5
+                except Exception:
+                    return False
+
+            def file_gains(f):
+                mode = f.get("mode") or ("full3" if int(f.get("audio_tracks") or 0) >= 3 else "simple")
+                ntr = 3 if mode == "full3" else int(f.get("audio_tracks") or 1)
+                lufs = self._file_lufs(f)
+                targets = [-20.0, -20.0, -20.0 - game_offset] if mode == "full3" else [-20.0] + [-20.0 - game_offset] * 7
+                gains = []
+                for i in range(ntr):
+                    m = lufs.get(str(i))
+                    if m is None or m < -60:
+                        gains.append(0.0)
+                    else:
+                        gains.append(max(-30.0, min(30.0, targets[i] - m + sliders[i])))
+                return gains, ntr, mode
+
+            def clip_vf(f):
+                if not mixed:
+                    return None
+                return (
+                    f"scale={ref_w}:{ref_h}:force_original_aspect_ratio=decrease,"
+                    f"pad={ref_w}:{ref_h}:(ow-iw)/2:(oh-ih)/2,fps={ref_fps:.6f}"
+                )
+
+            def color_tags_of(f):
+                try:
+                    return json.loads((pipeline.workdir(f["id"]) / "probe.json").read_text("utf-8")).get("color_tags")
+                except Exception:
+                    return None
+
+            def ensure_cached(f, start, end):
+                """(key, v, a, duration): клип из кэша или нарезка из исходника."""
+                gains, ntr, mode = file_gains(f)
+                vf = clip_vf(f)
+                n = max(1, round((float(end) - float(start)) * ref_fps))
+                key = editor.make_clip_sig(f, start, end, ref_fps, cq, encoder, fade, gains, mode, vf, color_tags_of(f), rcfg)
+                v = editor.clip_file(batch_id, key, "v")
+                a = editor.clip_file(batch_id, key, "a")
+                if not (v.exists() and a.exists() and v.stat().st_size > 0 and a.stat().st_size > 0):
+                    if not source_ok(f):
+                        raise media.MediaError(f"Нет кэша клипа и исходник «{f['name']}» недоступен или изменился")
+                    tv = tmp / f"src_{key}_v.mp4"
+                    ta = tmp / f"src_{key}_a.wav"
+                    media.render_clip(
+                        f["path"], start, end, ref_fps, n, gains, ntr, mode, cq, tv, ta, fade,
+                        encoder, color_tags_of(f), vf, None, self.cancel_event, rcfg,
+                    )
+                    os.replace(tv, v)
+                    os.replace(ta, a)
+                return key, v, a, round(n / ref_fps, 3)
+
+            clips_by_key = {c.get("clip_key"): c for c in clips if c.get("clip_key")}
+            segs = [s for s in (payload.get("segments") or []) if isinstance(s, dict)]
+            adds = []
+            for x in payload.get("add") or []:
+                try:
+                    adds.append(int(x))
+                except (TypeError, ValueError):
+                    pass
+            est_total = max(1, len(segs) + len(adds))
+            step_no = 0
+            items = []
+            used_clip_objs = set()
+
+            for seg in segs:
+                uid = str(seg.get("uid") or "")
+                clip = None
+                if uid.startswith("i:"):
+                    try:
+                        idx = int(uid[2:])
+                        if 0 <= idx < len(clips):
+                            clip = clips[idx]
+                    except ValueError:
+                        clip = None
+                elif uid:
+                    clip = clips_by_key.get(uid)
+                if clip is None:
+                    continue
+                clip_dur = float(clip.get("duration") or 0)
+                try:
+                    in_s = max(0.0, min(clip_dur, float(seg.get("in") or 0)))
+                    out_raw = seg.get("out")
+                    out_s = clip_dur if out_raw is None else max(in_s, min(clip_dur, float(out_raw)))
+                except (TypeError, ValueError):
+                    continue
+                if clip_dur <= 0 or out_s - in_s < 0.5 / ref_fps:
+                    continue
+                if self.cancel_event.is_set():
+                    raise media.Cancelled()
+                step_no += 1
+                db.execute(
+                    "UPDATE batches SET stage='render', stage_detail=?, progress=? WHERE id=?",
+                    (
+                        f"Клип {min(step_no, est_total)} из {est_total}: {(clip.get('title') or '')[:60]}",
+                        round((step_no - 1) / est_total * 70, 1),
+                        batch_id,
+                    ),
+                )
+                used_clip_objs.add(id(clip))
+                f = files_by_id.get(clip.get("file_id")) or files_by_name.get(clip.get("file"))
+                key0 = clip.get("clip_key")
+                full = in_s <= 0.5 / ref_fps and out_s >= clip_dur - 0.5 / ref_fps
+                meta_clip = {
+                    "file": clip.get("file") or (f["name"] if f else ""),
+                    "file_id": clip.get("file_id") or (f["id"] if f else None),
+                    "source_start": round(float(clip.get("source_start") or 0) + in_s, 3),
+                    "source_end": round(float(clip.get("source_start") or 0) + out_s, 3),
+                    "title": clip.get("title") or "",
+                    "summary": clip.get("summary") or "",
+                    "scene_ids": list(clip.get("scene_ids") or []),
+                    "type": clip.get("type"),
+                    "score": clip.get("score"),
+                    "hook": clip.get("hook"),
+                    "trimmed": bool(clip.get("trimmed")),
+                    "added": False,
+                    "cut_of": None,
+                    "cut_in": 0.0,
+                    "cut_out": 0.0,
+                }
+                base_v = editor.clip_file(batch_id, key0, "v") if key0 else None
+                base_a = editor.clip_file(batch_id, key0, "a") if key0 else None
+                base_ok = bool(
+                    key0 and base_v.exists() and base_a.exists()
+                    and base_v.stat().st_size > 0 and base_a.stat().st_size > 0
+                )
+                if full and base_ok:
+                    key_use, v, a, dur = key0, base_v, base_a, clip_dur
+                elif full and f is not None and source_ok(f):
+                    key_use, v, a, dur = ensure_cached(f, float(clip.get("source_start") or 0), float(clip.get("source_end") or 0))
+                elif base_ok:
+                    pk = editor.make_piece_sig(key0, in_s, out_s, ref_fps, cq, encoder, rcfg)
+                    pv = editor.clip_file(batch_id, pk, "v")
+                    pa = editor.clip_file(batch_id, pk, "a")
+                    if not (pv.exists() and pa.exists() and pv.stat().st_size > 0 and pa.stat().st_size > 0):
+                        tv = tmp / f"pc_{pk}_v.mp4"
+                        ta = tmp / f"pc_{pk}_a.wav"
+                        editor.cut_piece(base_v, base_a, in_s, out_s, ref_fps, cq, encoder, rcfg, tv, ta)
+                        os.replace(tv, pv)
+                        os.replace(ta, pa)
+                    n0 = int(round(in_s * ref_fps))
+                    n1 = max(n0 + 1, int(round(out_s * ref_fps)))
+                    key_use, v, a, dur = pk, pv, pa, round((n1 - n0) / ref_fps, 3)
+                    meta_clip["cut_of"] = key0
+                    meta_clip["cut_in"] = round(in_s, 3)
+                    meta_clip["cut_out"] = round(out_s, 3)
+                elif f is not None and source_ok(f):
+                    key_use, v, a, dur = ensure_cached(f, meta_clip["source_start"], meta_clip["source_end"])
+                    if not full and key0:
+                        meta_clip["cut_of"] = key0
+                        meta_clip["cut_in"] = round(in_s, 3)
+                        meta_clip["cut_out"] = round(out_s, 3)
+                else:
+                    raise media.MediaError(
+                        f"Нет кэша клипа «{(clip.get('title') or '')[:40]}» и исходник недоступен · пересоберите итог целиком"
+                    )
+                meta_clip["clip_key"] = key_use
+                order_idx = files_order.get(f["id"], 10 ** 6) if f else 10 ** 6
+                items.append(
+                    {
+                        "v": v, "a": a, "dur": dur, "meta": meta_clip,
+                        "sort": (order_idx, float(meta_clip["source_start"]), 0),
+                    }
+                )
+
+            hook_cfg = app_s.get("hook_trim") or {}
+            for sid in adds:
+                sc = db.query_one("SELECT * FROM scenes WHERE id=?", (sid,))
+                if not sc:
+                    raise media.MediaError(f"Сцена #{sid} не найдена")
+                f = files_by_id.get(sc["file_id"])
+                if not f:
+                    raise media.MediaError(f"Файл сцены #{sid} не найден в видео")
+                if not source_ok(f):
+                    raise media.MediaError(f"Исходник «{f['name']}» недоступен или изменился · нельзя добавить сцену")
+                if self.cancel_event.is_set():
+                    raise media.Cancelled()
+                step_no += 1
+                db.execute(
+                    "UPDATE batches SET stage='render', stage_detail=?, progress=? WHERE id=?",
+                    (
+                        f"Добавляю сцену: {(sc.get('title') or '')[:60]}",
+                        round((step_no - 1) / est_total * 70, 1),
+                        batch_id,
+                    ),
+                )
+                seld = [
+                    {
+                        "id": sc["id"], "start": sc["start_sec"], "end": sc["end_sec"], "duration": sc["duration"],
+                        "title": sc.get("title") or "", "summary": sc.get("summary") or "",
+                        "hook": sc.get("hook"), "hook_start": sc.get("hook_start"), "hook_end": sc.get("hook_end"),
+                        "type": sc.get("type"), "score": sc.get("score"),
+                    }
+                ]
+                cl = scenes_mod.selected_clips(seld, hook_cfg)[0]
+                key_use, v, a, dur = ensure_cached(f, float(cl["start"]), float(cl["end"]))
+                meta_clip = {
+                    "file": f["name"],
+                    "file_id": f["id"],
+                    "source_start": round(float(cl["start"]), 3),
+                    "source_end": round(float(cl["end"]), 3),
+                    "title": cl.get("title") or "",
+                    "summary": cl.get("summary") or "",
+                    "scene_ids": [sc["id"]],
+                    "type": sc.get("type"),
+                    "score": sc.get("score"),
+                    "hook": sc.get("hook"),
+                    "trimmed": bool(cl.get("trimmed")),
+                    "added": True,
+                    "cut_of": None,
+                    "cut_in": 0.0,
+                    "cut_out": 0.0,
+                    "clip_key": key_use,
+                }
+                items.append(
+                    {
+                        "v": v, "a": a, "dur": dur, "meta": meta_clip,
+                        "sort": (files_order.get(f["id"], 10 ** 6), float(cl["start"]), 1),
+                    }
+                )
+
+            if not items:
+                raise media.MediaError("Не осталось ни одного куска итога")
+            items.sort(key=lambda it: it["sort"])
+
+            v_items, a_items, clips_meta = [], [], []
+            final_t = 0.0
+            for it in items:
+                m = it["meta"]
+                m["final_start"] = round(final_t, 3)
+                m["duration"] = round(it["dur"], 3)
+                v_items.append((it["v"], it["dur"]))
+                a_items.append((it["a"], it["dur"]))
+                clips_meta.append(m)
+                final_t += it["dur"]
+
+            db.execute("UPDATE batches SET stage='concat', stage_detail='Склейка звука', progress=76 WHERE id=?", (batch_id,))
+            mix_wav = tmp / "mix.wav"
+            media.concat_audio(a_items, mix_wav, tmp / "a.txt")
+            if self.cancel_event.is_set():
+                raise media.Cancelled()
+            db.execute("UPDATE batches SET stage='loudnorm', stage_detail='Нормализация громкости', progress=84 WHERE id=?", (batch_id,))
+            ln = media.measure_loudnorm(mix_wav, norm_i)
+            if self.cancel_event.is_set():
+                raise media.Cancelled()
+            db.execute("UPDATE batches SET stage='finalize', stage_detail='Финальная сборка', progress=92 WHERE id=?", (batch_id,))
+            tmp_final = out_dir / "final.tmp.mp4"
+            media.assemble_final(v_items, mix_wav, tmp_final, tmp / "v.txt", ln, norm_i, audio_bitrate=audio_bitrate)
+
+            prev_final = out_dir / "final.prev.mp4"
+            had_prev = False
+            if final.exists():
+                try:
+                    editor.replace_retry(final, prev_final)
+                    had_prev = True
+                except Exception:
+                    pass
+            try:
+                editor.replace_retry(tmp_final, final)
+                tmp_final = None
+            except Exception:
+                if had_prev and not final.exists():
+                    try:
+                        os.replace(prev_final, final)
+                    except Exception:
+                        pass
+                raise
+
+            params2 = {
+                "fps": ref_fps,
+                "mixed": mixed,
+                "ref_w": ref_w,
+                "ref_h": ref_h,
+                "cq": cq,
+                "encoder": encoder,
+                "audio_bitrate": audio_bitrate,
+                "loudnorm_i": norm_i,
+                "render": rcfg,
+                "sound": {
+                    "gains_db": sliders[:3],
+                    "fade_seconds": fade,
+                    "game_offset_db": game_offset,
+                    "loudnorm_i": norm_i,
+                },
+            }
+            meta2 = {
+                "batch": b["name"],
+                "generated_at": db.now(),
+                "total_duration": round(final_t, 3),
+                "clips": clips_meta,
+                "params": params2,
+            }
+            (out_dir / "scenes.json").write_text(json.dumps(meta2, ensure_ascii=False, indent=1), "utf-8")
+            try:
+                old_desc = out_dir / "description.txt"
+                if old_desc.exists():
+                    old_desc.unlink()
+            except Exception:
+                pass
+            editor.prune_clips(batch_id, [c["clip_key"] for c in clips_meta if c.get("clip_key")])
+            editor.clear_derived(batch_id)
+
+            with db.tx() as c:
+                for cl in clips:
+                    if id(cl) in used_clip_objs:
+                        continue
+                    for sid in cl.get("scene_ids") or []:
+                        c.execute("UPDATE scenes SET keep_user=0 WHERE id=?", (sid,))
+                for it in items:
+                    for sid in it["meta"].get("scene_ids") or []:
+                        c.execute("UPDATE scenes SET keep_user=1 WHERE id=?", (sid,))
+            db.execute(
+                "UPDATE batches SET status='done', stage='', stage_detail='', progress=100, error=NULL, output_dir=?, "
+                "updated_at=?, uploaded_at=NULL, upload_url=NULL WHERE id=?",
+                (str(out_dir), db.now(), batch_id),
+            )
+            db.log_event(batch_id, f"Итог пересобран из редактора · клипов: {len(clips_meta)}, {final_t / 60:.1f} мин")
+            if prev_status == "uploaded":
+                db.log_event(batch_id, "Статус «Опубликовано» сброшен: итог изменился", "warn")
+            notify.notify("render_done", name=b["name"] or "-", minutes=f"{final_t / 60:.1f}", size=int(final.stat().st_size))
+        except media.Cancelled:
+            try:
+                if tmp_final is not None:
+                    tmp_final.unlink(missing_ok=True)
+            except Exception:
+                pass
+            restore()
+            db.log_event(batch_id, "Пересборка из редактора отменена", "warn")
+            notify.notify("render_cancelled", name=b["name"] or "-")
+        except Exception as e:
+            try:
+                if tmp_final is not None:
+                    tmp_final.unlink(missing_ok=True)
+            except Exception:
+                pass
+            restore(str(e))
+            db.log_event(batch_id, f"Ошибка пересборки из редактора: {e}", "error")
+            notify.notify("render_error", name=b["name"] or "-", err=str(e)[:120])
+            traceback.print_exc()
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+
+worker = Worker()
