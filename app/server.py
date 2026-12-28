@@ -949,7 +949,7 @@ def settings_payload() -> dict:
         "llm_key_set": keys.get(prov, False),
         "provider_keys": keys,
         "providers": {
-            k: {"label": v["label"], "base_url": v["base_url"], "api": v["api"]}
+            k: {"label": v["label"], "base_url": v["base_url"], "api": v["api"], "key_required": v.get("key_required", True)}
             for k, v in settings.LLM_PROVIDERS.items()
         },
         "ffmpeg": find_tool("ffmpeg"),
@@ -1195,7 +1195,7 @@ def llm_models(payload: dict = Body(default={})):
     else:
         base_url = settings.LLM_PROVIDERS[provider]["base_url"]
     key = (payload.get("key") or "").strip() or settings.provider_key(provider)
-    if not key:
+    if not key and settings.provider_key_required(provider):
         return {"ok": False, "error": "ключ не задан", "models": []}
     try:
         return {"ok": True, "models": rating.list_models(provider, base_url, key)}

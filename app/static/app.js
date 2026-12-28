@@ -142,10 +142,10 @@ const I18N = {
     'notif.analysisDone': 'Анализ завершён: {name}', 'notif.analysisError': 'Ошибка анализа: {name}', 'notif.ratingDone': 'Оценка сцен завершена: {name}', 'notif.analysisCancelled': 'Анализ отменён: {name}',
     'notif.renderDone': 'Итог собран: {name} · {min} мин, {size}', 'notif.renderError': 'Ошибка сборки', 'notif.renderCancelled': 'Сборка отменена',
     'set2.title': 'Настройки', 'ds.title': 'Нейросеть: оценка сцен',
-    'ds.provider': 'Провайдер', 'ds.baseUrl': 'Адрес API (base URL)', 'ds.key': 'API-ключ', 'ds.keySet': 'ключ сохранён; оставьте пустым, чтобы не менять', 'ds.keyEmpty': 'вставьте API-ключ',
+    'ds.provider': 'Провайдер', 'ds.baseUrl': 'Адрес API (base URL)', 'ds.key': 'API-ключ', 'ds.keySet': 'ключ сохранён; оставьте пустым, чтобы не менять', 'ds.keyEmpty': 'вставьте API-ключ', 'ds.keyOptional': 'не нужен для локального API', 'ds.enterBase': 'Укажите адрес API, чтобы загрузить модели',
     'ds.model': 'Модель', 'ds.refresh': 'Обновить список моделей', 'ds.loading': 'Загружаю модели…', 'ds.loaded': 'Моделей: {n}', 'ds.loadFail': 'Не удалось получить список: {msg}', 'ds.manualPh': 'впишите идентификатор модели вручную',
-    'ds.test': 'Проверить ключ', 'ds.testing': 'Проверяю…', 'ds.ok': 'Ключ работает', 'ds.fail': 'Ошибка: {msg}',
-    'ds.hint': 'Ключи хранятся в файле .env рядом с приложением и не попадают в git', 'ds.needKey': 'Вставьте ключ и нажмите «Сохранить», список моделей подтянется автоматически',
+    'ds.test': 'Проверить подключение', 'ds.testing': 'Проверяю…', 'ds.ok': 'Подключение работает', 'ds.fail': 'Ошибка: {msg}',
+    'ds.hint': 'Ключи хранятся в файле .env рядом с приложением и не попадают в git. Для локального API ключ обычно не нужен.', 'ds.needKey': 'Вставьте ключ и нажмите «Сохранить», список моделей подтянется автоматически',
     'sp.title': 'Распознавание речи', 'sp.model': 'Модель Whisper', 'sp.lang': 'Язык расшифровки', 'lang.auto': 'Авто (определять)', 'lang.ru': 'Русский', 'lang.en': 'English', 'lang.uk': 'Украинский', 'lang.de': 'Немецкий', 'lang.fr': 'Французский', 'lang.es': 'Испанский', 'lang.it': 'Итальянский', 'lang.pt': 'Португальский', 'lang.pl': 'Польский', 'lang.tr': 'Турецкий', 'lang.kk': 'Казахский', 'lang.zh': 'Китайский', 'lang.ja': 'Японский', 'lang.ko': 'Корейский', 'sp.hint': 'large-v3-turbo точнее и быстрее на RTX, medium запасная',
     'ui.title': 'Интерфейс', 'ui.theme': 'Тема', 'ui.layout': 'Вариант интерфейса', 'ui.scale': 'Масштаб интерфейса',
     'layout.stack': 'Стопка', 'layout.stack.desc': 'Панели одной колонкой, просто и предсказуемо',
@@ -182,7 +182,7 @@ const I18N = {
     'ed.waveLoading': 'волна…', 'ed.cutDone': 'Разрез сделан', 'ed.prevs': 'final.prev.mp4', 'ed.plus': '+{n} сцен', 'ed.offN': 'снято: {n}',
     'tip.provider': 'От какого сервиса брать оценки сцен: DeepSeek, OpenAI, Anthropic, OpenRouter или свой OpenAI-совместимый.',
     'tip.baseUrl': 'Адрес API провайдера. Для стандартных провайдеров заполнен автоматически; для «Свой» укажите адрес целиком, обычно с /v1.',
-    'tip.key': 'Секретный ключ доступа к API. Хранится в файле .env рядом с приложением и отправляется только выбранному провайдеру.',
+    'tip.key': 'Для локального OpenAI-совместимого API ключ обычно не нужен. Если ключ задан, он хранится в .env рядом с приложением и отправляется выбранному провайдеру.',
     'tip.model': 'Модель, которая оценивает сцены. Список подтягивается от провайдера; можно вписать идентификатор вручную.',
     'tip.whisperModel': 'Модель распознавания речи. large-v3-turbo точнее и быстрее на видеокартах NVIDIA, medium запасная.',
     'tip.tlang': 'Язык, на котором распознавать речь. «Авто» определяет язык сам; вручную полезно, если речь с акцентом или смесь языков.',
@@ -314,10 +314,10 @@ const I18N = {
     'notif.analysisDone': 'Analysis done: {name}', 'notif.analysisError': 'Analysis failed: {name}', 'notif.ratingDone': 'Scene rating done: {name}', 'notif.analysisCancelled': 'Analysis cancelled: {name}',
     'notif.renderDone': 'Result ready: {name} · {min} min, {size}', 'notif.renderError': 'Render failed', 'notif.renderCancelled': 'Render cancelled',
     'set2.title': 'Settings', 'ds.title': 'AI: scene rating',
-    'ds.provider': 'Provider', 'ds.baseUrl': 'API base URL', 'ds.key': 'API key', 'ds.keySet': 'key saved; leave empty to keep it', 'ds.keyEmpty': 'paste your API key',
+    'ds.provider': 'Provider', 'ds.baseUrl': 'API base URL', 'ds.key': 'API key', 'ds.keySet': 'key saved; leave empty to keep it', 'ds.keyEmpty': 'paste your API key', 'ds.keyOptional': 'not needed for a local API', 'ds.enterBase': 'Enter the API address to load models',
     'ds.model': 'Model', 'ds.refresh': 'Reload model list', 'ds.loading': 'Loading models…', 'ds.loaded': 'Models: {n}', 'ds.loadFail': 'Could not load models: {msg}', 'ds.manualPh': 'type the model id manually',
-    'ds.test': 'Test key', 'ds.testing': 'Testing…', 'ds.ok': 'Key works', 'ds.fail': 'Error: {msg}',
-    'ds.hint': 'Keys are stored in the .env file next to the app; excluded from git', 'ds.needKey': 'Paste the key and click Save, the model list loads automatically',
+    'ds.test': 'Test connection', 'ds.testing': 'Testing…', 'ds.ok': 'Connection works', 'ds.fail': 'Error: {msg}',
+    'ds.hint': 'Keys are stored in the .env file next to the app and excluded from git. A local API usually needs no key.', 'ds.needKey': 'Paste the key and click Save, the model list loads automatically',
     'sp.title': 'Speech recognition', 'sp.model': 'Whisper model', 'sp.lang': 'Transcription language', 'lang.auto': 'Auto (detect)', 'lang.ru': 'Russian', 'lang.en': 'English', 'lang.uk': 'Ukrainian', 'lang.de': 'German', 'lang.fr': 'French', 'lang.es': 'Spanish', 'lang.it': 'Italian', 'lang.pt': 'Portuguese', 'lang.pl': 'Polish', 'lang.tr': 'Turkish', 'lang.kk': 'Kazakh', 'lang.zh': 'Chinese', 'lang.ja': 'Japanese', 'lang.ko': 'Korean', 'sp.hint': 'large-v3-turbo is more accurate and faster on RTX, medium is the fallback',
     'ui.title': 'Interface', 'ui.theme': 'Theme', 'ui.layout': 'Layout variant', 'ui.scale': 'UI scale',
     'layout.stack': 'Stack', 'layout.stack.desc': 'Single column of panels, simple and predictable',
@@ -354,7 +354,7 @@ const I18N = {
     'ed.waveLoading': 'waveform…', 'ed.cutDone': 'Cut added', 'ed.prevs': 'final.prev.mp4', 'ed.plus': '+{n} scenes', 'ed.offN': 'removed: {n}',
     'tip.provider': 'Which service rates the scenes: DeepSeek, OpenAI, Anthropic, OpenRouter or a custom OpenAI-compatible one.',
     'tip.baseUrl': 'Provider API address. Pre-filled for standard providers; for Custom enter the full URL, usually with /v1.',
-    'tip.key': 'Secret API key. Stored in the .env file next to the app and sent only to the selected provider.',
+    'tip.key': 'A local OpenAI-compatible API usually needs no key. If set, the key is stored in .env next to the app and sent only to the selected provider.',
     'tip.model': 'Model that rates the scenes. The list is loaded from the provider; you can also type an id manually.',
     'tip.whisperModel': 'Speech recognition model. large-v3-turbo is more accurate and faster on NVIDIA GPUs, medium is the fallback.',
     'tip.tlang': 'Language to transcribe in. Auto detects it; manual helps with accents or mixed languages.',
@@ -2005,6 +2005,8 @@ async function renderSettings() {
   APP = s;
   if (MODELS_STATE.provider !== s.llm_provider) MODELS_STATE = { provider: s.llm_provider, list: [], loading: false, error: null };
   const keySet = (s.provider_keys || {})[s.llm_provider];
+  const providerMeta = (s.providers || {})[s.llm_provider] || {};
+  const keyRequired = providerMeta.key_required !== false;
   const whis = ['large-v3-turbo', 'medium'];
   if (s.whisper_model && !whis.includes(s.whisper_model)) whis.push(s.whisper_model);
 
@@ -2017,7 +2019,7 @@ async function renderSettings() {
         <div class="field"><span class="field-label" data-tip="${esc(t('tip.provider'))}">${t('ds.provider')}</span>${ddButton('s-provider')}</div>
         <div class="field"><span class="field-label" data-tip="${esc(t('tip.baseUrl'))}">${t('ds.baseUrl')}</span><input id="s-base" type="text" value="${esc(s.llm_base_url || '')}" autocomplete="off" spellcheck="false"></div>
         <label class="field"><span class="field-label" data-tip="${esc(t('tip.key'))}">${t('ds.key')}</span>
-          <input id="s-key" type="password" autocomplete="off" placeholder="${keySet ? t('ds.keySet') : t('ds.keyEmpty')}"></label>
+          <input id="s-key" type="password" autocomplete="off" placeholder="${keySet ? t('ds.keySet') : (keyRequired ? t('ds.keyEmpty') : t('ds.keyOptional'))}"></label>
         <div class="field"><span class="field-label" data-tip="${esc(t('tip.model'))}">${t('ds.model')}</span>
           <div style="display:flex;gap:6px;align-items:center"><div id="s-model-box" class="flex1"></div><button class="icon-btn" id="s-refresh" title="${t('ds.refresh')}">${ic('rotateCw', 15)}</button></div>
           <span class="inline-status" id="s-models-status"></span>
@@ -2086,11 +2088,12 @@ async function renderSettings() {
         $('#s-base').value = APP.llm_base_url || '';
         MODELS_STATE = { provider: v, list: [], loading: false, error: null };
         const kset = (APP.provider_keys || {})[v];
+        const meta = (APP.providers || {})[v] || {};
         $('#s-key').value = '';
-        $('#s-key').placeholder = kset ? t('ds.keySet') : t('ds.keyEmpty');
+        $('#s-key').placeholder = kset ? t('ds.keySet') : (meta.key_required === false ? t('ds.keyOptional') : t('ds.keyEmpty'));
         $('#s-test-res').textContent = '';
         drawModelBox();
-        if (kset) fetchModels();
+        if ($('#s-base').value.trim() && (kset || meta.key_required === false)) fetchModels();
       } catch (e) { toast(e.message, 'error'); }
     },
   });
@@ -2102,7 +2105,8 @@ async function renderSettings() {
   $('#s-base').onchange = async () => {
     try {
       APP = await api('PUT', '/api/settings', { llm_base_url: $('#s-base').value.trim() });
-      if ($('#s-key').value.trim() || (APP.provider_keys || {})[APP.llm_provider]) fetchModels();
+      const meta = (APP.providers || {})[APP.llm_provider] || {};
+      if ($('#s-base').value.trim() && ($('#s-key').value.trim() || (APP.provider_keys || {})[APP.llm_provider] || meta.key_required === false)) fetchModels();
       toast(t('form.saved'));
     } catch (e) { toast(e.message, 'error'); }
   };
@@ -2111,7 +2115,11 @@ async function renderSettings() {
     const key = $('#s-key').value.trim();
     const prov = DD['s-provider'].value;
     try {
-      if (key) await api('PUT', '/api/settings', { llm_api_key: key, llm_provider: prov });
+      const patch = { llm_provider: prov, llm_base_url: $('#s-base').value.trim() };
+      const modelInput = $('#s-model-input');
+      if (modelInput && modelInput.value.trim()) patch.llm_model = modelInput.value.trim();
+      if (key) patch.llm_api_key = key;
+      APP = await api('PUT', '/api/settings', patch);
       toast(t('form.saved'));
       MODELS_STATE = { provider: prov, list: [], loading: false, error: null };
       await renderSettings();
@@ -2211,7 +2219,7 @@ async function renderSettings() {
   $('#btn-dev').onclick = () => { location.hash = '#/dev'; };
 
   drawModelBox();
-  if ((s.provider_keys || {})[s.llm_provider]) fetchModels();
+  if ($('#s-base').value.trim() && ((s.provider_keys || {})[s.llm_provider] || !keyRequired)) fetchModels();
 }
 
 function drawModelBox() {
@@ -2243,7 +2251,7 @@ function drawModelBox() {
       },
     });
     ddBind(id);
-    if (!cur) {
+    if (!cur || !known.includes(cur)) {
       DD[id].value = known[0];
       ddRender(id);
       api('PUT', '/api/settings', { llm_model: known[0] }).then((s) => { APP = s; }).catch(() => {});
@@ -2260,7 +2268,8 @@ function drawModelBox() {
       const prov2 = DD['s-provider'] ? DD['s-provider'].value : prov;
       const typedKey = $('#s-key') ? $('#s-key').value.trim() : '';
       const hasKey = !!typedKey || !!((APP.provider_keys || {})[prov2]);
-      status.textContent = hasKey ? '' : t('ds.needKey');
+      const meta = (APP.providers || {})[prov2] || {};
+      status.textContent = meta.key_required === false ? (APP.llm_base_url ? '' : t('ds.enterBase')) : (hasKey ? '' : t('ds.needKey'));
     }
   }
 }

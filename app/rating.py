@@ -181,10 +181,13 @@ def _call_openai(creds: dict, messages: list, cfg: dict, json_mode: bool, cancel
     }
     if json_mode:
         body["response_format"] = {"type": "json_object"}
+    headers = {"Content-Type": "application/json"}
+    if creds.get("key"):
+        headers["Authorization"] = f"Bearer {creds['key']}"
     req = urllib.request.Request(
         creds["base_url"] + "/chat/completions",
         data=json.dumps(body).encode("utf-8"),
-        headers={"Content-Type": "application/json", "Authorization": f"Bearer {creds['key']}"},
+        headers=headers,
     )
     data = _http_json(req, cancel_event=cancel_event)
     try:
@@ -372,7 +375,7 @@ def rate_file(file_id: int, force: bool = False, progress_cb=None, cancel_event=
     if not dbf:
         return "Файл не найден"
     creds = settings.llm_config()
-    if not creds["key"]:
+    if creds.get("key_required", True) and not creds["key"]:
         return f"Ключ {creds['label']} не задан · оценки сцен не получены. Укажите ключ в настройках и нажмите «Оценить сцены»."
     if not creds["base_url"]:
         return "Не указан адрес API (base URL) в настройках."
@@ -483,7 +486,7 @@ def rerank_batch(batch_id: int, force: bool = False, cancel_event=None):
     if not (app_s.get("rerank") or {}).get("enabled", True):
         return None
     creds = settings.llm_config()
-    if not creds["key"]:
+    if creds.get("key_required", True) and not creds["key"]:
         return "Ключ не задан"
     files = db.query("SELECT * FROM files WHERE batch_id=? AND status='ready' ORDER BY order_idx, id", (batch_id,))
 
@@ -573,12 +576,16 @@ def _models_request(provider: str, base_url: str, key: str):
     base = (base_url or meta["base_url"] or "").rstrip("/")
     if not base:
         raise RatingError("не указан адрес API (base URL)")
-    if not key:
+    if not key and settings.provider_key_required(provider):
         raise RatingError("ключ не задан")
     if meta["api"] == "anthropic":
-        req = urllib.request.Request(base + "/models?limit=100", headers={"x-api-key": key, "anthropic-version": ANTHROPIC_VERSION})
+        headers = {"anthropic-version": ANTHROPIC_VERSION}
+        if key:
+            headers["x-api-key"] = key
+        req = urllib.request.Request(base + "/models?limit=100", headers=headers)
     else:
-        req = urllib.request.Request(base + "/models", headers={"Authorization": f"Bearer {key}"})
+        headers = {"Authorization": f"Bearer {key}"} if key else {}
+        req = urllib.request.Request(base + "/models", headers=headers)
     try:
         data = _http_json(req, timeout=40)
     except urllib.error.HTTPError as e:
@@ -616,7 +623,8 @@ def test_connection(provider: str, base_url: str, key: str, model: str):
     except RatingError as e:
         return False, str(e)
     ids = sorted(set(ids))
+    subject = "ключ принят" if key else "подключение работает"
     if model and ids and model not in ids:
         sample = ", ".join(ids[:6]) + ("…" if len(ids) > 6 else "")
-        return True, f"ключ принят, но модели «{model}» нет в списке (доступны: {sample})"
-    return True, f"ключ принят, модель {model or '-'} (моделей доступно: {len(ids)})"
+        return True, f"{subject}, но модели «{model}» нет в списке (доступны: {sample})"
+    return True, f"{subject}, модель {model or '-'} (моделей доступно: {len(ids)})"

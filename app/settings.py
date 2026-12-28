@@ -61,7 +61,7 @@ LLM_PROVIDERS = {
     "openai": {"label": "OpenAI", "base_url": "https://api.openai.com/v1", "key_env": "OPENAI_API_KEY", "api": "openai"},
     "anthropic": {"label": "Anthropic (Claude)", "base_url": "https://api.anthropic.com/v1", "key_env": "ANTHROPIC_API_KEY", "api": "anthropic"},
     "openrouter": {"label": "OpenRouter", "base_url": "https://openrouter.ai/api/v1", "key_env": "OPENROUTER_API_KEY", "api": "openai"},
-    "custom": {"label": "Свой (OpenAI-совместимый)", "base_url": "", "key_env": "CUSTOM_API_KEY", "api": "openai"},
+    "custom": {"label": "Свой (OpenAI-совместимый)", "base_url": "", "key_env": "CUSTOM_API_KEY", "api": "openai", "key_required": False},
 }
 THEMES = ("ember", "paper", "midnight", "daylight", "nord", "frost", "moss", "sage", "plum", "blush")
 LAYOUTS = ("stack", "console", "film")
@@ -107,6 +107,11 @@ def _write_env_value(key: str, value: str):
 def provider_key(provider: str) -> str:
     meta = LLM_PROVIDERS.get(provider) or LLM_PROVIDERS["deepseek"]
     return env_get(meta["key_env"])
+
+
+def provider_key_required(provider: str) -> bool:
+    meta = LLM_PROVIDERS.get(provider) or LLM_PROVIDERS["deepseek"]
+    return bool(meta.get("key_required", True))
 
 
 def save_provider_key(provider: str, value: str):
@@ -316,6 +321,7 @@ def llm_config() -> dict:
         "label": meta["label"],
         "api": meta["api"],
         "key": provider_key(prov),
+        "key_required": provider_key_required(prov),
         "base_url": base,
         "model": s.get("llm_model") or "",
     }

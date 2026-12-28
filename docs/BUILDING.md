@@ -41,7 +41,9 @@ Two equivalent ways (keys end up in `.env` next to app/exe — never in SQLite a
 1. Launch app → «Настройки» → choose provider (`DeepSeek`, `OpenAI`, `Anthropic`, `OpenRouter` or custom OpenAI-compatible URL) → paste API key → Save (and optionally «Проверить ключ»). The backend writes the right `*_API_KEY` variable into `.env` via `settings._write_env_value`.
 2. Manually copy `.env.example` → `.env` and fill in keys (`DEEPSEEK_API_KEY=...`, `OPENAI_API_KEY=...`, etc.).
 
-Default LLM model is `deepseek-flash` (base URL `https://api.deepseek.com`); current model name/base URL can be overridden in Settings and apply to rating calls. Without an API key the app still fully analyzes, transcribes and auto-segments videos (scores stay `NULL` with a clear warning); you can select scenes manually or run «Оценить сцены» after adding a key.
+For a local OpenAI-compatible server (for example Gemma served at `http://localhost:5001/v1`), choose «Свой (OpenAI-совместимый)», enter the full base URL and save. An API key is optional for this provider. Goldcut loads models from `<base URL>/models` after the address is entered and sends ratings to `<base URL>/chat/completions` without an `Authorization` header when the key is empty. You can still enter a key if your custom endpoint requires one.
+
+Default LLM model is `deepseek-flash` (base URL `https://api.deepseek.com`); current model name/base URL can be overridden in Settings and apply to rating calls. Without a configured provider key the app still fully analyzes, transcribes and auto-segments videos (scores stay `NULL` with a clear warning); keyless custom OpenAI-compatible endpoints can still rate scenes.
 
 ## 3. Running in development
 
@@ -105,7 +107,7 @@ What `app.spec` bundles:
 | NVENC fails / falls back to libx264 (or driver error) | System PATH ffmpeg is 9.x while GPU driver <610 → ensure bundled 7.1.1 exists in `tools/ffmpeg/bin` (`app/media.py` prefers it over PATH) |
 | Whisper loads on CPU / slow transcription | CUDA DLLs not found or VRAM busy → `nvidia-*` wheels installed in same venv? `transcribe._register_cuda_dlls` runs before first `WhisperModel` import. VRAM full (parallel=3 on 8 GB card) → lower «Параллельных файлов» to 1–2 in Settings / `#/dev` |
 | WhisperModel crashes or `OSError` loading model | First-run HF model not downloaded yet / offline → run once online; corporate proxy blocking huggingface.co → set HF mirror env var in user env |
-| `DeepSeek недоступен` / scores `–` on scenes | LLM key missing or invalid, wrong model name for provider, or provider base URL mismatch → Settings → check provider, click «Загрузить модели» / «Проверить ключ». After fixing prompt/model, click «Оценить заново» for already-rated videos |
+| `DeepSeek недоступен` / scores `–` on scenes | LLM key missing or invalid for a hosted provider, wrong model name, or base URL mismatch → Settings → check provider and address, click «Обновить список моделей» / «Проверить подключение». For a local OpenAI-compatible server, select «Свой» and enter its base URL (usually ending in `/v1`); no key is needed unless that server requires one. After fixing prompt/model, click «Оценить заново» for already-rated videos |
 | Editor rebuild button disabled with reason | Another batch rendering, current batch still `analyzing`/`pending` files, source deleted and `clips_ready=false` (missing cached clips for a piece) — hover button / read note line under stats |
 | Editor timeline blank or cut lines gone after refresh | Editor edits are intentionally in-memory until rebuilt — check `scenes.json` on disk via rebuild or reload state; unsaved cuts reset by design |
 | `PyInstaller` fails with PermissionError on `dist\Goldcut` | `Goldcut.exe` still running (or AV scanning folder) → close from tray «Выйти» / task manager and re-run `build.bat` |
