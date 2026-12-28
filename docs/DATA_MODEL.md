@@ -40,7 +40,7 @@ Connection rules in `app/db.py`:
 | `size` | INTEGER NN `0`, `mtime` REAL NN `0` | Source size in bytes & mtime at insert; used for change/cache validation |
 | `duration` | REAL NULL, `fps` REAL NULL, `width`/`height` INTEGER NULL, `audio_tracks` INTEGER NULL | Populated by ffprobe during worker analysis |
 | `mode` | TEXT NULL | `full3` (3-track recording: mic/Discord/game) or `simple` (1–2 tracks) |
-| `status` | TEXT NN `'pending'` | `pending` → `analyzing` → `ready` or `error` (interrupted `analyzing` reset to `pending` on restart) |
+| `status` | TEXT NN `'pending'` | `pending` → `analyzing` → `ready` or `error` (interrupted `analyzing` reset to `pending` on restart; if `stage='rate'` it is re-queued as a `rate` job instead of full `analyze`) |
 | `stage`, `stage_detail`, `progress` | stage text, detail text (`_ensure_columns`), 0–100 float | Per-file analysis stage shown in UI |
 | `error` | TEXT NULL | Fatal analysis error |
 | `rating_error` | TEXT NULL | Non-fatal LLM rating error (file still becomes `ready` with `score=NULL` scenes) |

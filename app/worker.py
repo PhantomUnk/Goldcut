@@ -89,8 +89,17 @@ class Worker:
 
     def recover(self):
         # прерванные перезапуском задачи возвращаем в очередь
+        rate_files = db.query("SELECT id, batch_id FROM files WHERE status='analyzing' AND stage='rate' ORDER BY id")
         db.execute("UPDATE files SET status='pending', stage='', stage_detail='', progress=0 WHERE status='analyzing'")
         db.execute("UPDATE batches SET status='review', stage='', stage_detail='', progress=0 WHERE status='rendering'")
+        for f in rate_files:
+            b = db.query_one("SELECT status FROM batches WHERE id=?", (f["batch_id"],))
+            if b and b["status"] != "archived":
+                db.execute(
+                    "UPDATE files SET status='analyzing', stage='rate', stage_detail='Оценка сцен', progress=0 WHERE id=?",
+                    (f["id"],),
+                )
+                self.q.put(("rate", {"batch_id": f["batch_id"], "file_id": f["id"], "force": False}))
         for f in db.query("SELECT id, batch_id FROM files WHERE status='pending' ORDER BY id"):
             b = db.query_one("SELECT status FROM batches WHERE id=?", (f["batch_id"],))
             if b and b["status"] != "archived":
@@ -387,9 +396,17 @@ class Worker:
         b = db.query_one("SELECT * FROM batches WHERE id=?", (batch_id,))
         if not b or b["status"] == "archived":
             return
-        files = db.query("SELECT * FROM files WHERE batch_id=? AND status='ready' ORDER BY order_idx", (batch_id,))
+        # server.batch_rate already marks targets as analyzing/rate, so claim exactly those
         if file_id is not None:
-            files = [f for f in files if f["id"] == file_id]
+            files = db.query(
+                "SELECT * FROM files WHERE id=? AND batch_id=? AND status='analyzing' AND stage='rate'",
+                (file_id, batch_id),
+            )
+        else:
+            files = db.query(
+                "SELECT * FROM files WHERE batch_id=? AND status='analyzing' AND stage='rate' ORDER BY order_idx, id",
+                (batch_id,),
+            )
         for f in files:
             if not f.get("duration"):
                 continue
