@@ -85,10 +85,14 @@ def compute_features(scene_list, ctx) -> list:
     try:
         from . import features as feat_mod
 
+        prep = feat_mod.prepare_scene_context(
+            ctx["transcripts"], ctx["vad"].get("per_track"), ctx["voice_envs"],
+            ctx["game_db"], ctx["motion_vals"], ctx["motion_fps"],
+        )
         return [
             feat_mod.scene_features(
                 sc, ctx["transcripts"], ctx["vad"].get("per_track"), ctx["voice_envs"],
-                ctx["game_db"], ctx["motion_vals"], ctx["motion_fps"],
+                ctx["game_db"], ctx["motion_vals"], ctx["motion_fps"], prep=prep,
             )
             for sc in scene_list
         ]
@@ -106,7 +110,7 @@ def effective_target(batch: dict, scene_rows: list, app_s=None):
     return mins * 60.0, {"mode": "manual", "minutes": round(mins, 2), "threshold": None}
 
 
-def apply_autoselect(batch_id: int, reset_user: bool = False, file_id=None):
+def apply_autoselect(batch_id: int, reset_user: bool = False, file_id=None, progress_cb=None):
     """Авто-отбор под цель партии (ручную или авто): лучшие сцены со всех файлов с учётом разнообразия."""
     b = db.query_one("SELECT * FROM batches WHERE id=?", (batch_id,))
     if not b:
@@ -124,8 +128,11 @@ def apply_autoselect(batch_id: int, reset_user: bool = False, file_id=None):
             all_scenes.extend(scs)
     if not all_scenes:
         return
-    target_sec, _info = effective_target(b, all_scenes)
-    chosen = scenes_mod.auto_select(all_scenes, max(0.0, target_sec) / 60.0)
+    app_s = settings.get_app_settings()
+    target_sec, _info = effective_target(b, all_scenes, app_s)
+    chosen = scenes_mod.auto_select(
+        all_scenes, max(0.0, target_sec) / 60.0, hook_cfg=app_s.get("hook_trim"), progress_cb=progress_cb
+    )
     keep_by_id = {sc["id"]: keep for sc, keep in zip(all_scenes, chosen)}
     with db.tx() as c:
         for scs in per_file.values():
@@ -137,14 +144,20 @@ def apply_autoselect(batch_id: int, reset_user: bool = False, file_id=None):
                     c.execute("UPDATE scenes SET keep_auto=? WHERE id=?", (keep, sc["id"]))
 
 
-def resegment_batch(batch_id: int):
+def resegment_batch(batch_id: int, reset_user: bool = False, progress_cb=None):
     b = db.query_one("SELECT * FROM batches WHERE id=?", (batch_id,))
     if not b:
         return
     sp = settings.batch_settings(b)["scene"]
     files = db.query("SELECT * FROM files WHERE batch_id=? AND status='ready'", (batch_id,))
+    total = max(1, len(files))
     done = 0
-    for f in files:
+    for i, f in enumerate(files):
+        if progress_cb:
+            try:
+                progress_cb(0.85 * i / total, f"Пересборка сцен: файл {i + 1} из {len(files)}")
+            except Exception:
+                pass
         speech = load_speech(f["id"])
         if speech is None or not f.get("duration"):
             continue
@@ -165,6 +178,15 @@ def resegment_batch(batch_id: int):
         replace_scenes(f["id"], scene_list, feats)
         rating.apply_cached_ratings(f["id"])
         done += 1
-    apply_autoselect(batch_id, reset_user=False)
+    def pick_progress(frac):
+        if progress_cb:
+            try:
+                progress_cb(0.85 + 0.15 * frac, "Авто-отбор сцен")
+            except Exception:
+                pass
+
+    if progress_cb:
+        pick_progress(0)
+    apply_autoselect(batch_id, reset_user=reset_user, progress_cb=pick_progress if progress_cb else None)
     if done:
         db.log_event(batch_id, f"Сцены пересчитаны по новым параметрам (файлов: {done})")

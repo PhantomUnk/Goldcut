@@ -51,6 +51,37 @@ def get_file(batch_id: int, file_id: int) -> dict:
     return f
 
 
+def enqueue_select(batch_id: int, resegment: bool = False, reset_user: bool = False,
+                   reapply_ratings: bool = False):
+    with db.tx() as c:
+        row = c.execute("SELECT status, pending_task FROM batches WHERE id=?", (batch_id,)).fetchone()
+        if not row or row["status"] == "archived":
+            return
+        old = {}
+        if row["pending_task"]:
+            try:
+                parsed = json.loads(row["pending_task"])
+                if isinstance(parsed, dict):
+                    old = parsed
+            except Exception:
+                old = {}
+        flags = {
+            "resegment": bool(old.get("resegment")) or bool(resegment),
+            "reset_user": bool(old.get("reset_user")) or bool(reset_user),
+            "reapply_ratings": bool(old.get("reapply_ratings")) or bool(reapply_ratings),
+        }
+        task = json.dumps({**flags, "rev": os.urandom(8).hex()}, ensure_ascii=False)
+        if row["status"] == "rendering":
+            c.execute("UPDATE batches SET pending_task=? WHERE id=?", (task, batch_id))
+        else:
+            detail = "Пересборка сцен" if flags["resegment"] else "Подбор сцен"
+            c.execute(
+                "UPDATE batches SET stage='select', stage_detail=?, progress=0, pending_task=? WHERE id=?",
+                (detail, task, batch_id),
+            )
+    worker.enqueue("select", batch_id=batch_id, task=task, **flags)
+
+
 def build_batch_state(batch_id: int) -> dict:
     b = get_batch(batch_id)
     files = db.query("SELECT * FROM files WHERE batch_id=? ORDER BY order_idx, id", (batch_id,))
@@ -124,6 +155,8 @@ def render_check(b: dict, files: list[dict], clips: int):
         return False, "Идёт сборка"
     if b["status"] == "archived":
         return False, "Исходники удалены в архив"
+    if b.get("stage") == "select":
+        return False, "Идёт подбор сцен"
     if not files:
         return False, "Сначала добавьте файлы"
     if any(f["status"] in ("pending", "analyzing") for f in files):
@@ -273,10 +306,8 @@ def patch_batch(batch_id: int, payload: dict = Body(...)):
         "UPDATE batches SET name=?, target_minutes=?, quality_preset=?, target_mode=?, settings_json=?, updated_at=? WHERE id=?",
         (new_name, new_target, new_q, new_tmode, json.dumps(cur, ensure_ascii=False), db.now(), batch_id),
     )
-    if scene_changed:
-        pipeline.resegment_batch(batch_id)
-    if target_changed:
-        pipeline.apply_autoselect(batch_id, reset_user=True)
+    if scene_changed or target_changed:
+        enqueue_select(batch_id, resegment=bool(scene_changed), reset_user=bool(target_changed))
     return build_batch_state(batch_id)
 
 
@@ -448,7 +479,7 @@ def batch_autoselect(batch_id: int):
     b = get_batch(batch_id)
     if b["status"] in ("rendering", "archived"):
         raise HTTPException(400, "Недоступно в этом статусе видео")
-    pipeline.apply_autoselect(batch_id, reset_user=True)
+    enqueue_select(batch_id, resegment=False, reset_user=True)
     db.execute("UPDATE batches SET updated_at=? WHERE id=?", (db.now(), batch_id))
     return build_batch_state(batch_id)
 
@@ -959,10 +990,8 @@ def reset_dev():
     settings.reset_dev_settings()
     logs.log("info", "Параметры разработчика сброшены к значениям по умолчанию")
     try:
-        for f in db.query("SELECT id FROM files WHERE status='ready'"):
-            rating.apply_cached_ratings(f["id"])
         for b in db.query("SELECT id FROM batches WHERE status IN ('review','done','uploaded')"):
-            pipeline.apply_autoselect(b["id"])
+            enqueue_select(b["id"], reapply_ratings=True)
         worker.set_parallel(int((settings.get_app_settings().get("transcribe") or {}).get("parallel", 2)))
     except Exception:
         pass
@@ -1055,16 +1084,14 @@ def put_settings(payload: dict = Body(...)):
     settings.save_app_settings(patch)
     if "features" in patch:
         try:
-            for f in db.query("SELECT id FROM files WHERE status='ready'"):
-                rating.apply_cached_ratings(f["id"])
             for b in db.query("SELECT id FROM batches WHERE status IN ('review','done','uploaded')"):
-                pipeline.apply_autoselect(b["id"])
+                enqueue_select(b["id"], reapply_ratings=True)
         except Exception:
             pass
-    elif "auto_target" in patch:
+    elif "auto_target" in patch or "hook_trim" in patch:
         try:
             for b in db.query("SELECT id FROM batches WHERE status IN ('review','done','uploaded')"):
-                pipeline.apply_autoselect(b["id"])
+                enqueue_select(b["id"])
         except Exception:
             pass
     if isinstance(patch.get("transcribe"), dict) and "parallel" in patch["transcribe"]:

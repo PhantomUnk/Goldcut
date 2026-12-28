@@ -105,7 +105,7 @@ const I18N = {
     'status.draft': 'Черновик', 'status.analyzing': 'Анализ', 'status.review': 'Ревью сцен', 'status.rendering': 'Сборка', 'status.done': 'Итог готов', 'status.uploaded': 'Опубликовано', 'status.archived': 'Архив',
     'fstatus.pending': 'В очереди', 'fstatus.analyzing': 'Анализ', 'fstatus.ready': 'Готов', 'fstatus.error': 'Ошибка',
     'stage.probe': 'Определение параметров', 'stage.audio': 'Извлечение звука', 'stage.transcribe': 'Распознавание речи', 'stage.vad': 'Поиск речи', 'stage.scenes': 'Нарезка на сцены', 'stage.rate': 'Оценка сцен',
-    'stage.render': 'Рендер клипов', 'stage.concat': 'Склейка звука', 'stage.loudnorm': 'Нормализация громкости', 'stage.finalize': 'Финальная сборка',
+    'stage.render': 'Рендер клипов', 'stage.concat': 'Склейка звука', 'stage.loudnorm': 'Нормализация громкости', 'stage.finalize': 'Финальная сборка', 'stage.select': 'Подбор сцен',
     'batch.back': 'Видео', 'batch.namePh': 'Название видео',
     'files.title': 'Файлы', 'files.add': 'Добавить файлы', 'files.empty': 'Перетащите видео в окно или нажмите «Добавить файлы»', 'files.rm': 'Убрать из видео',
     'files.reanalyze': 'Пересчитать анализ', 'files.mode3': '3 дорожки', 'files.modeN': '{n} дорожк.', 'files.mode1': '1 дорожка',
@@ -123,7 +123,7 @@ const I18N = {
     'sc.count': 'сцен: {n}', 'sc.selected': 'Выбрано', 'sc.of': 'из', 'sc.clips': 'клипов: {n}',
     'col.time': 'Время', 'col.dur': 'Длит.', 'col.score': 'Оценка', 'col.type': 'Тип', 'col.what': 'Что происходит',
     'act.render': 'Собрать итог', 'act.rebuild': 'Пересобрать итог', 'fab.clips': 'Клипов', 'fab.minutes': 'Хронометраж', 'fab.quality': 'Качество', 'fab.estimate': 'Размер и время', 'fab.rendering': 'Сборка…', 'act.hint': '{clips} клипов · {min} мин · {preset}', 'act.cancel': 'Отменить сборку',
-    'reason.rendering': 'Идёт сборка', 'reason.archived': 'Исходники удалены в архив', 'reason.noFiles': 'Сначала добавьте файлы', 'reason.analyzing': 'Идёт анализ файлов', 'reason.noReady': 'Нет готовых файлов', 'reason.noScenes': 'Не выбрано ни одной сцены',
+    'reason.rendering': 'Идёт сборка', 'reason.archived': 'Исходники удалены в архив', 'reason.selecting': 'Идёт подбор сцен', 'reason.noFiles': 'Сначала добавьте файлы', 'reason.analyzing': 'Идёт анализ файлов', 'reason.noReady': 'Нет готовых файлов', 'reason.noScenes': 'Не выбрано ни одной сцены',
     'res.openFolder': 'Открыть папку', 'res.uploadedBtn': 'Отметить как опубликованное', 'res.uploadedAt': 'Опубликовано · {when}', 'res.link': 'ссылка', 'res.toEditor': 'Перейти в редактор',
     'res.stale': 'Сцены изменились после сборки, пересоберите итог', 'res.cleanup': 'Удалить исходники в корзину…',
     'res.sourcesN': '{n} файл(ов) · {size}', 'res.notUploaded': 'итог ещё не отмечен как опубликованный',
@@ -275,7 +275,7 @@ const I18N = {
     'status.draft': 'Draft', 'status.analyzing': 'Analyzing', 'status.review': 'Review', 'status.rendering': 'Rendering', 'status.done': 'Done', 'status.uploaded': 'Published', 'status.archived': 'Archived',
     'fstatus.pending': 'Queued', 'fstatus.analyzing': 'Analyzing', 'fstatus.ready': 'Ready', 'fstatus.error': 'Error',
     'stage.probe': 'Reading media info', 'stage.audio': 'Extracting audio', 'stage.transcribe': 'Transcribing', 'stage.vad': 'Detecting speech', 'stage.scenes': 'Building scenes', 'stage.rate': 'Rating scenes',
-    'stage.render': 'Rendering clips', 'stage.concat': 'Joining audio', 'stage.loudnorm': 'Normalizing loudness', 'stage.finalize': 'Final mux',
+    'stage.render': 'Rendering clips', 'stage.concat': 'Joining audio', 'stage.loudnorm': 'Normalizing loudness', 'stage.finalize': 'Final mux', 'stage.select': 'Selecting scenes',
     'batch.back': 'Videos', 'batch.namePh': 'Video name',
     'files.title': 'Files', 'files.add': 'Add files', 'files.empty': 'Drop videos into the window or click “Add files”', 'files.rm': 'Remove from video',
     'files.reanalyze': 'Re-run analysis', 'files.mode3': '3 tracks', 'files.modeN': '{n} tracks', 'files.mode1': '1 track',
@@ -293,7 +293,7 @@ const I18N = {
     'sc.count': 'scenes: {n}', 'sc.selected': 'Selected', 'sc.of': 'of', 'sc.clips': 'clips: {n}',
     'col.time': 'Time', 'col.dur': 'Length', 'col.score': 'Score', 'col.type': 'Type', 'col.what': 'Scene',
     'act.render': 'Assemble', 'act.rebuild': 'Rebuild', 'fab.clips': 'Clips', 'fab.minutes': 'Runtime', 'fab.quality': 'Quality', 'fab.estimate': 'Size and time', 'fab.rendering': 'Rendering…', 'act.hint': '{clips} clips · {min} min · {preset}', 'act.cancel': 'Cancel render',
-    'reason.rendering': 'Rendering in progress', 'reason.archived': 'Sources were moved to archive', 'reason.noFiles': 'Add files first', 'reason.analyzing': 'Analysis in progress', 'reason.noReady': 'No analyzed files', 'reason.noScenes': 'No scenes selected',
+    'reason.rendering': 'Rendering in progress', 'reason.archived': 'Sources were moved to archive', 'reason.selecting': 'Selecting scenes in progress', 'reason.noFiles': 'Add files first', 'reason.analyzing': 'Analysis in progress', 'reason.noReady': 'No analyzed files', 'reason.noScenes': 'No scenes selected',
     'res.openFolder': 'Open folder', 'res.uploadedBtn': 'Mark as published', 'res.uploadedAt': 'Published · {when}', 'res.link': 'link', 'res.toEditor': 'Open in editor',
     'res.stale': 'Scenes changed since the last build, rebuild the result', 'res.cleanup': 'Delete sources to Recycle Bin…',
     'res.sourcesN': '{n} file(s) · {size}', 'res.notUploaded': 'not marked as published yet',
@@ -1320,14 +1320,19 @@ function saveBatchSettings() {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(async () => {
     const ind = $('#set-saved');
-    if (ind) ind.textContent = t('set.saving');
+    if (ind) { ind.textContent = t('set.saving'); ind.dataset.busy = '1'; }
     try {
       const st = await api('PATCH', `/api/batches/${route.id}`, collectBatchSettings());
       bs = st;
       applyBatchState(st, false);
-      if (ind) { ind.textContent = t('set.saved'); setTimeout(() => { if (ind && ind.textContent === t('set.saved')) ind.textContent = ''; }, 1600); }
+      const busy = st.batch.status !== 'rendering' && st.batch.stage === 'select';
+      if (ind && !busy) {
+        ind.dataset.busy = '0';
+        ind.textContent = t('set.saved');
+        setTimeout(() => { if (ind && ind.textContent === t('set.saved')) ind.textContent = ''; }, 1600);
+      }
     } catch (e) {
-      if (ind) ind.textContent = '';
+      if (ind) { ind.dataset.busy = '0'; ind.textContent = ''; }
       toast(e.message, 'error');
     }
   }, 350);
@@ -1384,6 +1389,15 @@ function updateSummary(d) {
     }
     if (ta.textContent !== txt) ta.textContent = txt;
   }
+  const ind = $('#set-saved');
+  if (ind) {
+    if (d.batch.status !== 'rendering' && d.batch.stage === 'select') {
+      ind.textContent = `${t('stage.select')} · ${Math.round(d.batch.progress || 0)}%`;
+    } else if (ind.dataset.busy === '1') {
+      ind.dataset.busy = '0';
+      ind.textContent = '';
+    }
+  }
   const tmSeg = $('#f-tmode');
   if (tmSeg) {
     $$('button', tmSeg).forEach((b) => b.classList.toggle('active', b.dataset.tm === tm));
@@ -1410,6 +1424,10 @@ function applyBatchState(data, force) {
 
   const banners = [];
   if (b.error && b.status !== 'rendering') banners.push(`<div class="note err">${ic('alert')}<span>${esc(b.error)}</span></div>`);
+  if (b.status !== 'rendering' && b.stage === 'select') {
+    const pct = Math.max(0, Math.min(100, Math.round(b.progress || 0)));
+    banners.push(`<div class="note info sel-busy">${ic('rotateCw')}<div class="flex1"><div class="sel-busy-row"><span>${esc(t('stage.select'))}${LANG === 'ru' && b.stage_detail ? ' · ' + esc(b.stage_detail) : ''}</span><b>${pct}%</b></div><div class="bar big"><div class="fill" style="transform:scaleX(${pct / 100})"></div></div></div></div>`);
+  }
   const bannersEl = $('#b-banners');
   if (bannersEl) bannersEl.innerHTML = banners.join('');
 
@@ -1427,7 +1445,7 @@ function applyBatchState(data, force) {
   const pSig = JSON.stringify([APP && APP.preset_mbps, APP && APP.render_speed, b.quality_preset, b.target_minutes, data.totals.selected_seconds, data.totals.clips, data.files.map((f) => [f.status, f.fps, f.width, f.height]), !!$('#f-presets')]);
   if (force || pSig !== bsSigs.presets) { bsSigs.presets = pSig; if ($('#f-presets')) renderPresets(); }
 
-  const sSig = JSON.stringify([b.status, b.target_minutes, data.has_key, data.files.map((f) => [f.id, f.name, f.status, f.rating_error, f.mode]), data.scenes.map((s) => [s.id, s.score, s.keep, s.type, s.title, s.summary, s.duration, s.start_sec, s.idx]), data.totals]);
+  const sSig = JSON.stringify([b.status, b.target_minutes, b.stage, Math.round(b.progress || 0), data.has_key, data.files.map((f) => [f.id, f.name, f.status, f.rating_error, f.mode]), data.scenes.map((s) => [s.id, s.score, s.keep, s.type, s.title, s.summary, s.duration, s.start_sec, s.idx]), data.totals]);
   if (force || sSig !== bsSigs.scenes) { bsSigs.scenes = sSig; renderScenes(data); }
 
   const fabWrap = $('#render-fab-wrap');
@@ -1606,17 +1624,19 @@ function renderScenes(d) {
     return;
   }
   const t2 = d.totals;
+  const busy = d.batch.status !== 'rendering' && d.batch.stage === 'select';
+  const busyPct = Math.max(0, Math.min(100, Math.round(d.batch.progress || 0)));
   const byFile = {};
   d.scenes.forEach((s) => { (byFile[s.file_id] = byFile[s.file_id] || []).push(s); });
   const maxDur = Math.max(1, ...d.scenes.map((s) => s.duration || 0));
 
   let html = `<div class="scenes-bar">
     <div class="group">
-      <button class="btn sm" data-act="autoselect" data-tip="${esc(t('tip.scAuto'))}">${t('sc.auto')}</button>
-      <button class="btn ghost sm" data-act="all-on" data-tip="${esc(t('tip.scAll'))}">${t('sc.keepAll')}</button>
-      <button class="btn ghost sm" data-act="all-off" data-tip="${esc(t('tip.scNone'))}">${t('sc.clear')}</button>
+      <button class="btn sm" data-act="autoselect" data-tip="${esc(t('tip.scAuto'))}" ${busy ? 'disabled' : ''}>${t('sc.auto')}</button>
+      <button class="btn ghost sm" data-act="all-on" data-tip="${esc(t('tip.scAll'))}" ${busy ? 'disabled' : ''}>${t('sc.keepAll')}</button>
+      <button class="btn ghost sm" data-act="all-off" data-tip="${esc(t('tip.scNone'))}" ${busy ? 'disabled' : ''}>${t('sc.clear')}</button>
     </div>
-    <div class="totals">${t('sc.selected')} <b>${fmtMin(t2.selected_seconds)}</b> ${t('sc.of')} <b>${t2.target_minutes}</b> ${t('set.min')}<span class="sep">·</span>${t('sc.clips', { n: t2.clips })}</div>
+    <div class="totals">${busy ? `<span class="sel-inline">${esc(t('stage.select'))} ${busyPct}%</span><span class="sep">·</span>` : ''}${t('sc.selected')} <b>${fmtMin(t2.selected_seconds)}</b> ${t('sc.of')} <b>${t2.target_minutes}</b> ${t('set.min')}<span class="sep">·</span>${t('sc.clips', { n: t2.clips })}</div>
   </div>`;
 
   for (const f of ready) {
@@ -1645,7 +1665,7 @@ function renderScenes(d) {
         const tcls = TYPE_CLASS[canonType(s.type)] || '';
         const typeHtml = s.type ? `<span class="type-badge ${tcls}">${esc(displayType(s.type))}</span>` : '';
         html += `<tr class="scene-row ${s.keep ? 'kept' : ''}" data-srow="${s.id}">
-          <td class="c-chk"><input type="checkbox" data-scene="${s.id}" ${s.keep ? 'checked' : ''}></td>
+          <td class="c-chk"><input type="checkbox" data-scene="${s.id}" ${s.keep ? 'checked' : ''} ${busy ? 'disabled' : ''}></td>
           <td class="c-idx num">${s.idx + 1}</td>
           <td class="c-time">${fmtDur(s.start_sec)}–${fmtDur(s.end_sec)}</td>
           <td class="c-dur"><div class="dur-wrap"><span class="dur-num">${Math.round(s.duration)} ${LANG === 'en' ? 's' : 'с'}</span><span class="dur-bar"><i style="width:${barW}%"></i></span></div></td>
@@ -1702,6 +1722,7 @@ function blockReason(d) {
   const b = d.batch;
   if (b.status === 'rendering') return t('reason.rendering');
   if (b.status === 'archived') return t('reason.archived');
+  if (b.stage === 'select') return t('reason.selecting');
   if (!d.files.length) return t('reason.noFiles');
   if (d.files.some((f) => f.status === 'pending' || f.status === 'analyzing')) return t('reason.analyzing');
   if (!d.files.some((f) => f.status === 'ready')) return t('reason.noReady');

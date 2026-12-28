@@ -87,26 +87,45 @@ def _inter_len(iv1, iv2, s, e):
     return tot
 
 
+def prepare_scene_context(transcripts, vad_per_track, voice_envs, game_db, motion_vals,
+                          motion_fps: float = 1.0, step: float = STEP) -> dict:
+    voices = []
+    for env in voice_envs or []:
+        if not env:
+            continue
+        vals = [v for v in env if v > -70]
+        if vals:
+            voices.append((env, median(vals) + 6.0))
+    game = None
+    if game_db:
+        vals = [v for v in game_db if v > -70]
+        if vals:
+            gmed = median(vals)
+            game = (game_db, gmed, gmed + 6.0)
+    segs = [
+        (float(sg.get("start", 0) or 0), float(sg.get("end", 0) or 0), sg.get("text", "") or "")
+        for _, tr in transcripts or []
+        for sg in tr or []
+    ]
+    return {"voices": voices, "game": game, "segs": segs, "step": step}
+
+
 def scene_features(scene, transcripts, vad_per_track, voice_envs, game_db, motion_vals,
-                   motion_fps: float = 1.0, step: float = STEP) -> dict:
+                   motion_fps: float = 1.0, step: float = STEP, prep: dict = None) -> dict:
     s, e = float(scene["start"]), float(scene["end"])
     d = max(e - s, 0.1)
+    if prep is None:
+        prep = prepare_scene_context(transcripts, vad_per_track, voice_envs, game_db, motion_vals, motion_fps, step)
+    step = prep.get("step") or STEP
     feats = {}
     if vad_per_track and len(vad_per_track) >= 2:
         feats["overlap"] = round(min(1.0, _inter_len(vad_per_track[0], vad_per_track[1], s, e) / d), 3)
-    text = " ".join(
-        sg.get("text", "") for _, segs in transcripts for sg in segs if sg.get("end", 0) > s and sg.get("start", 0) < e
-    )
+    text = " ".join(txt for a, b, txt in prep["segs"] if b > s and a < e)
     feats["laughs"] = len(LAUGH_RE.findall(text))
-    if voice_envs:
+    voices = prep["voices"]
+    if voices:
         loud = cnt = 0
-        for env in voice_envs:
-            if not env:
-                continue
-            vals = [v for v in env if v > -70]
-            if not vals:
-                continue
-            th = median(vals) + 6.0
+        for env, th in voices:
             i0 = int(s / step)
             i1 = min(len(env), int(math.ceil(e / step)))
             for v in env[i0:i1]:
@@ -115,18 +134,16 @@ def scene_features(scene, transcripts, vad_per_track, voice_envs, game_db, motio
                     loud += 1
         if cnt:
             feats["loud_voice"] = round(min(1.0, (loud / cnt) / 0.30), 3)
-    if game_db:
-        vals = [v for v in game_db if v > -70]
-        if vals:
-            gmed = median(vals)
-            th = gmed + 6.0
-            i0 = int(s / step)
-            i1 = min(len(game_db), int(math.ceil(e / step)))
-            seg = game_db[i0:i1]
-            if seg:
-                loud = sum(1 for v in seg if v > th)
-                feats["game_loud"] = round(min(1.0, (loud / len(seg)) / 0.30), 3)
-                feats["game_peak"] = round(min(1.0, max(0.0, (max(seg) - gmed)) / 12.0), 3)
+    game = prep["game"]
+    if game:
+        gdb, gmed, th = game
+        i0 = int(s / step)
+        i1 = min(len(gdb), int(math.ceil(e / step)))
+        seg = gdb[i0:i1]
+        if seg:
+            loud = sum(1 for v in seg if v > th)
+            feats["game_loud"] = round(min(1.0, (loud / len(seg)) / 0.30), 3)
+            feats["game_peak"] = round(min(1.0, max(0.0, (max(seg) - gmed)) / 12.0), 3)
     if motion_vals is not None:
         i0 = int(s * motion_fps)
         i1 = min(len(motion_vals), int(math.ceil(e * motion_fps)))

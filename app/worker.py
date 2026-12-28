@@ -104,6 +104,27 @@ class Worker:
             b = db.query_one("SELECT status FROM batches WHERE id=?", (f["batch_id"],))
             if b and b["status"] != "archived":
                 self.q.put(("analyze", {"file_id": f["id"], "batch_id": f["batch_id"]}))
+        for b in db.query("SELECT id, status, pending_task FROM batches WHERE pending_task != ''"):
+            raw = b["pending_task"]
+            if b["status"] == "archived":
+                db.execute("UPDATE batches SET pending_task='', stage='', stage_detail='', progress=0 WHERE id=?", (b["id"],))
+                continue
+            try:
+                task = json.loads(raw)
+            except Exception:
+                task = {}
+            if not isinstance(task, dict):
+                task = {}
+            self.q.put((
+                "select",
+                {
+                    "batch_id": b["id"],
+                    "resegment": bool(task.get("resegment")),
+                    "reset_user": bool(task.get("reset_user")),
+                    "reapply_ratings": bool(task.get("reapply_ratings")),
+                    "task": raw,
+                },
+            ))
         try:
             for b in db.query("SELECT id, status FROM batches"):
                 if b["status"] in ("draft", "analyzing", "review"):
@@ -128,6 +149,14 @@ class Worker:
                     self._drain()
                     if kind == "rate":
                         self.rate_job(payload["batch_id"], payload.get("file_id"), payload.get("force", False))
+                    elif kind == "select":
+                        self.select_job(
+                            payload["batch_id"],
+                            payload.get("resegment", False),
+                            payload.get("reset_user", False),
+                            payload.get("reapply_ratings", False),
+                            payload.get("task"),
+                        )
                     elif kind == "render":
                         self.render_job(payload["batch_id"])
                     elif kind == "editor_render":
@@ -324,8 +353,13 @@ class Worker:
             feats_list = None
             if feat_enabled:
                 try:
+                    prep = feat_mod.prepare_scene_context(
+                        tr_pairs, vad.get("per_track"), voice_envs, game_db, motion_vals, motion_fps
+                    )
                     feats_list = [
-                        feat_mod.scene_features(sc, tr_pairs, vad.get("per_track"), voice_envs, game_db, motion_vals, motion_fps)
+                        feat_mod.scene_features(
+                            sc, tr_pairs, vad.get("per_track"), voice_envs, game_db, motion_vals, motion_fps, prep=prep
+                        )
                         for sc in scene_list
                     ]
                 except Exception:
@@ -443,6 +477,72 @@ class Worker:
             refresh_batch_status(batch_id)
         except Exception:
             pass
+
+    # ---------- пересборка сцен и авто-отбор ----------
+
+    def select_job(self, batch_id: int, resegment: bool = False, reset_user: bool = False,
+                   reapply_ratings: bool = False, task=None):
+        b = db.query_one("SELECT id, status, pending_task FROM batches WHERE id=?", (batch_id,))
+        if not b:
+            return
+        if b["status"] == "archived":
+            if task is not None:
+                db.execute(
+                    "UPDATE batches SET pending_task=CASE WHEN pending_task=? THEN '' ELSE pending_task END WHERE id=?",
+                    (task, batch_id),
+                )
+            return
+        if task is not None and b["pending_task"] != task:
+            return
+
+        def report(detail, pct):
+            if b["status"] in ("rendering", "archived"):
+                return
+            db.execute(
+                "UPDATE batches SET stage='select', stage_detail=?, progress=? WHERE id=?",
+                (detail, round(max(0.0, min(100.0, float(pct))), 1), batch_id),
+            )
+
+        try:
+            report("Пересборка сцен" if resegment else "Подбор сцен", 1)
+            if reapply_ratings:
+                files = db.query(
+                    "SELECT id FROM files WHERE batch_id=? AND status='ready' ORDER BY order_idx, id", (batch_id,)
+                )
+                for i, f in enumerate(files):
+                    rating.apply_cached_ratings(f["id"])
+                    report(f"Пересчёт оценок: файл {i + 1} из {len(files)}", 2 + 8 * (i + 1) / max(1, len(files)))
+            if resegment:
+                pipeline.resegment_batch(
+                    batch_id,
+                    reset_user=reset_user,
+                    progress_cb=lambda frac, detail: report(detail, 10 + 80 * frac),
+                )
+            else:
+                report("Авто-отбор сцен", 5)
+                pipeline.apply_autoselect(
+                    batch_id,
+                    reset_user=reset_user,
+                    progress_cb=lambda frac: report("Авто-отбор сцен", 5 + 90 * frac),
+                )
+            report("Готово", 100)
+        except Exception as e:
+            traceback.print_exc()
+            db.log_event(batch_id, f"Ошибка подбора сцен: {e}", "error")
+        finally:
+            if task is not None:
+                # если за время работы успели поставить следующую задачу, stage не сбрасываем
+                db.execute(
+                    "UPDATE batches SET "
+                    "stage=CASE WHEN pending_task=? THEN '' ELSE stage END, "
+                    "stage_detail=CASE WHEN pending_task=? THEN '' ELSE stage_detail END, "
+                    "progress=CASE WHEN pending_task=? THEN 0 ELSE progress END, "
+                    "pending_task=CASE WHEN pending_task=? THEN '' ELSE pending_task END "
+                    "WHERE id=?",
+                    (task, task, task, task, batch_id),
+                )
+            else:
+                db.execute("UPDATE batches SET stage='', stage_detail='', progress=0 WHERE id=?", (batch_id,))
 
     # ---------- сборка итога ----------
 

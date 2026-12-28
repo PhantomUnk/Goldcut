@@ -18,6 +18,7 @@ CREATE TABLE IF NOT EXISTS batches (
   stage TEXT NOT NULL DEFAULT '',
   stage_detail TEXT NOT NULL DEFAULT '',
   progress REAL NOT NULL DEFAULT 0,
+  pending_task TEXT NOT NULL DEFAULT '',
   error TEXT,
   created_at REAL NOT NULL,
   updated_at REAL NOT NULL,
@@ -105,6 +106,8 @@ def _ensure_columns(c):
     bcols = {r[1] for r in c.execute("PRAGMA table_info(batches)").fetchall()}
     if "target_mode" not in bcols:
         c.execute("ALTER TABLE batches ADD COLUMN target_mode TEXT NOT NULL DEFAULT 'manual'")
+    if "pending_task" not in bcols:
+        c.execute("ALTER TABLE batches ADD COLUMN pending_task TEXT NOT NULL DEFAULT ''")
 
 
 @contextmanager

@@ -202,43 +202,183 @@ def _jaccard(a: set, b: set) -> float:
     return len(a & b) / max(1, len(a | b))
 
 
-def auto_select(scenes, target_minutes, diverse: bool = True) -> list:
+def _parse_hook_cfg(cfg):
+    cfg = cfg or {}
+    if not cfg.get("enabled"):
+        return None
+    try:
+        return (
+            float(cfg.get("min_scene_sec", 110.0)),
+            float(cfg.get("window_sec", 90.0)),
+            float(cfg.get("min_clip_sec", 55.0)),
+        )
+    except (TypeError, ValueError):
+        return None
+
+
+def _trimmed_span(start, end, hook_start, hook_end, parsed):
+    """Границы клипа после обрезки вокруг hook (те же правила, что в selected_clips)."""
+    dur = end - start
+    if parsed is None or dur <= parsed[0] or hook_start is None:
+        return start, end
+    min_scene, window, min_clip = parsed
+    hs = float(hook_start)
+    he = float(hook_end or hs)
+    center = (hs + he) / 2.0
+    half = max(window, min_clip) / 2.0
+    ns = max(start, center - half)
+    ne = min(end, center + half)
+    if ne - ns < min_clip:
+        need = min_clip - (ne - ns)
+        ns = max(start, ns - need / 2.0)
+        ne = min(end, ne + need / 2.0)
+        if ne - ns < min_clip:
+            if ns <= start + 1e-6:
+                ne = min(end, ns + min_clip)
+            elif ne >= end - 1e-6:
+                ns = max(start, ne - min_clip)
+    if ne - ns >= 20.0 and ne - ns < round(dur, 3) - 1e-9:
+        return ns, ne
+    return start, end
+
+
+def auto_select(scenes, target_minutes, diverse: bool = True, hook_cfg=None, progress_cb=None) -> list:
     """Жадный отбор лучших сцен под цель: оценка + штраф за однообразие/дубли. Без оценок ничего не выбирает."""
     target = max(0.0, float(target_minutes)) * 60.0
     if target <= 0:
         return [True] * len(scenes)
-    sel = [False] * len(scenes)
+    n = len(scenes)
+    sel = [False] * n
     remaining = [i for i, sc in enumerate(scenes) if sc.get("score") is not None]
-    type_count = {}
-    picked_words = []
-    total = 0.0
+    if not remaining:
+        return sel
+    initial = len(remaining)
+    last_pct = -1
+
+    parsed = _parse_hook_cfg(hook_cfg)
+    starts = [None] * n
+    ends = [None] * n
+    for i in remaining:
+        sc = scenes[i]
+        sv = sc.get("start") if sc.get("start") is not None else sc.get("start_sec")
+        ev = sc.get("end") if sc.get("end") is not None else sc.get("end_sec")
+        if sv is not None and ev is not None:
+            starts[i], ends[i] = float(sv), float(ev)
+    base = [0.0 if scenes[i].get("score") is None else float(scenes[i]["score"]) for i in range(n)]
+    words = [_words((scenes[i].get("title") or "") + " " + (scenes[i].get("summary") or "")) for i in range(n)]
+    types = [scenes[i].get("type") or "" for i in range(n)]
+    dup = [False] * n
     skip_types = {"", "неясно", "unclear"}
+
+    # соседние сцены в пределах 1 с склеиваются в один клип (как в selected_clips)
+    prev_adj = [None] * n
+    next_adj = [None] * n
+    groups = {}
+    for i in remaining:
+        if starts[i] is None:
+            continue
+        sc = scenes[i]
+        key = sc.get("file_id", sc.get("file", "__all__"))
+        groups.setdefault(key, []).append((starts[i], i))
+    for items in groups.values():
+        items.sort()
+        for k in range(1, len(items)):
+            _, pi = items[k - 1]
+            _, ci = items[k]
+            if starts[ci] - ends[pi] <= 1.0:
+                prev_adj[ci] = pi
+                next_adj[pi] = ci
+
+    parent = list(range(n))
+    run_s = [0.0] * n
+    run_e = [0.0] * n
+    run_hs = [None] * n
+    run_he = [None] * n
+    run_dur = [0.0] * n
+
+    def find(x):
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    type_count = {}
+    total = 0.0
     while remaining:
-        best_i, best_eff = None, -1e9
+        best_i, best_eff = None, -1e18
         for i in remaining:
-            sc = scenes[i]
-            eff = float(sc["score"])
+            eff = base[i]
             if diverse:
-                t = sc.get("type") or ""
+                t = types[i]
                 cnt = type_count.get(t, 0)
                 if t not in skip_types and cnt >= 2:
                     eff -= 0.35 * (cnt - 1)
-                w = _words((sc.get("title") or "") + " " + (sc.get("summary") or ""))
-                if w and any(_jaccard(w, pw) >= 0.8 for pw in picked_words):
+                if dup[i]:
                     eff -= 2.0
             if eff > best_eff:
                 best_eff, best_i = eff, i
         remaining.remove(best_i)
+        if progress_cb:
+            pct = int(100 * (initial - len(remaining)) / initial)
+            if pct >= last_pct + 5:
+                last_pct = pct
+                try:
+                    progress_cb(pct / 100.0)
+                except Exception:
+                    pass
         sc = scenes[best_i]
-        d = float(sc["duration"])
-        if abs(total + d - target) < abs(total - target) - 1e-9:
+        if starts[best_i] is None:
+            delta = float(sc["duration"])
+            merge_info = None
+        else:
+            li = prev_adj[best_i]
+            lroot = find(li) if li is not None and sel[li] else None
+            ri = next_adj[best_i]
+            rroot = find(ri) if ri is not None and sel[ri] else None
+            if lroot is not None and lroot == rroot:
+                rroot = None
+            old_dur = (run_dur[lroot] if lroot is not None else 0.0) + (run_dur[rroot] if rroot is not None else 0.0)
+            ns = starts[best_i]
+            if lroot is not None:
+                ns = min(ns, run_s[lroot])
+            if rroot is not None:
+                ns = min(ns, run_s[rroot])
+            ne = ends[best_i]
+            if lroot is not None:
+                ne = max(ne, run_e[lroot])
+            if rroot is not None:
+                ne = max(ne, run_e[rroot])
+            hs = he = None
+            if lroot is not None and run_hs[lroot] is not None:
+                hs, he = run_hs[lroot], run_he[lroot]
+            elif sc.get("hook_start") is not None:
+                hs, he = float(sc.get("hook_start")), sc.get("hook_end")
+            elif rroot is not None and run_hs[rroot] is not None:
+                hs, he = run_hs[rroot], run_he[rroot]
+            ts, te = _trimmed_span(ns, ne, hs, he, parsed)
+            new_dur = te - ts
+            delta = new_dur - old_dur
+            merge_info = (lroot, rroot, ns, ne, hs, he, new_dur)
+        if abs(total + delta - target) < abs(total - target) - 1e-9:
             sel[best_i] = True
-            total += d
-            t = sc.get("type") or ""
+            total += delta
+            t = types[best_i]
             type_count[t] = type_count.get(t, 0) + 1
-            w = _words((sc.get("title") or "") + " " + (sc.get("summary") or ""))
+            w = words[best_i]
             if w:
-                picked_words.append(w)
+                for j in remaining:
+                    if not dup[j] and words[j] and _jaccard(words[j], w) >= 0.8:
+                        dup[j] = True
+            if merge_info is not None:
+                lroot, rroot, ns, ne, hs, he, new_dur = merge_info
+                parent[best_i] = best_i
+                if lroot is not None:
+                    parent[lroot] = best_i
+                if rroot is not None:
+                    parent[rroot] = best_i
+                run_s[best_i], run_e[best_i] = ns, ne
+                run_hs[best_i], run_he[best_i] = hs, he
+                run_dur[best_i] = new_dur
     return sel
 
 
@@ -312,36 +452,16 @@ def selected_clips(selected_scenes, hook_cfg=None) -> list:
     for c in clips:
         c["duration"] = round(c["end"] - c["start"], 3)
         c["trimmed"] = False
-    cfg = hook_cfg or {}
-    if not cfg.get("enabled"):
-        return clips
-    try:
-        min_scene = float(cfg.get("min_scene_sec", 110.0))
-        window = float(cfg.get("window_sec", 90.0))
-        min_clip = float(cfg.get("min_clip_sec", 55.0))
-    except (TypeError, ValueError):
+    parsed = _parse_hook_cfg(hook_cfg)
+    if parsed is None:
         return clips
     out = []
     for c in clips:
-        if c["duration"] <= min_scene or c.get("hook_start") is None:
+        if c["duration"] <= parsed[0] or c.get("hook_start") is None:
             out.append(c)
             continue
-        hs = float(c["hook_start"])
-        he = float(c.get("hook_end") or hs)
-        center = (hs + he) / 2.0
-        half = max(window, min_clip) / 2.0
-        ns = max(c["start"], center - half)
-        ne = min(c["end"], center + half)
-        if ne - ns < min_clip:
-            need = min_clip - (ne - ns)
-            ns = max(c["start"], ns - need / 2.0)
-            ne = min(c["end"], ne + need / 2.0)
-            if ne - ns < min_clip:
-                if ns <= c["start"] + 1e-6:
-                    ne = min(c["end"], ns + min_clip)
-                elif ne >= c["end"] - 1e-6:
-                    ns = max(c["start"], ne - min_clip)
-        if ne - ns >= 20.0 and ne - ns < c["duration"]:
+        ns, ne = _trimmed_span(c["start"], c["end"], c["hook_start"], c.get("hook_end"), parsed)
+        if ne - ns >= 20.0 and ne - ns < c["duration"] - 1e-9:
             c["start"], c["end"] = round(ns, 3), round(ne, 3)
             c["duration"] = round(ne - ns, 3)
             c["trimmed"] = True

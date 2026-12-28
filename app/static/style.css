@@ -743,3 +743,11 @@ table.scenes td.c-title { line-height: 1.35; }
 .file-row.drop-before { box-shadow: inset 0 2px 0 var(--accent); }
 .file-row.drop-after { box-shadow: inset 0 -2px 0 var(--accent); }
 .icon-btn:disabled { opacity: 0.3; cursor: default; pointer-events: none; }
+.note.info { background: var(--accent-soft); color: var(--text); }
+.sel-busy { align-items: center; }
+.sel-busy > svg { color: var(--accent); animation: sel-spin 1s linear infinite; }
+.sel-busy-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 12.5px; }
+.sel-busy .bar.big { margin: 6px 0 0; }
+.sel-busy-row b { color: var(--accent); font-variant-numeric: tabular-nums; }
+.sel-inline { color: var(--accent); }
+@keyframes sel-spin { to { transform: rotate(360deg); } }

@@ -21,7 +21,8 @@ Connection rules in `app/db.py`:
 | `target_minutes` | REAL NN `15` | Target final runtime in minutes (0 = keep everything); ignored when `target_mode='auto'` |
 | `target_mode` | TEXT NN `'manual'` | Added by `_ensure_columns`: `manual` or `auto` (auto budget via `scenes.auto_target`) |
 | `quality_preset` | TEXT NN `'quality'` | Preset id (`quality` / `balance` / `size` — mapped via `settings.quality_presets` CQ) |
-| `stage`, `stage_detail`, `progress` | TEXT `''`, TEXT `''`, REAL `0` | Current job stage code, human-readable stage text, 0–100 progress |
+| `stage`, `stage_detail`, `progress` | TEXT `''`, TEXT `''`, REAL `0` | Current job stage code, human-readable stage text, 0–100 progress. Selection/resegment jobs use `stage='select'` (banner + disabled scene actions in UI) |
+| `pending_task` | TEXT NN `''` | Migration-added (`_ensure_columns`): JSON of latest pending/running background scene job (`{resegment, reset_user, reapply_ratings, rev}`); flags of overlapping requests are OR-merged, `rev` supersedes stale queued jobs, used by `Worker.recover` |
 | `error` | TEXT NULL | Last fatal batch-level error message |
 | `created_at`, `updated_at` | REAL | Unix timestamps (`db.now()`) |
 | `uploaded_at` | REAL NULL | Timestamp when user marked «Опубликовано» (Published) |
@@ -59,7 +60,7 @@ Connection rules in `app/db.py`:
 | `score_llm` | REAL NULL | Raw LLM score before audio feature bonus (migration-added) |
 | `type` | TEXT NULL | Canonical type code `funny` / `action` / `chatter` / `story` / `routine` / `tech` / `unclear` (`normalize_type` maps RU/en aliases) |
 | `title`, `summary` | TEXT NULL | Title 3–6 words in scene speech language; 1–2 sentence summary explaining the moment/joke |
-| `keep_auto` | INTEGER NN `0` | Auto-selection decision (0/1) computed by `scenes.auto_select` / `pipeline.apply_autoselect` |
+| `keep_auto` | INTEGER NN `0` | Auto-selection decision (0/1) computed by `scenes.auto_select` / `pipeline.apply_autoselect`; `auto_select` budgets effective clip durations including `hook_trim` |
 | `keep_user` | INTEGER NULL | Explicit user override (`1` keep, `0` drop, `NULL` = follow `keep_auto`). Effective keep = `keep_user if keep_user is not None else keep_auto` |
 | `hook` | TEXT NULL | Verbatim punchline quote returned by LLM (migration-added) |
 | `hook_start`, `hook_end` | REAL NULL | Matched source timestamps of hook (`match_hook` finds quote in file transcript segments) |

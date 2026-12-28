@@ -25,6 +25,7 @@ Loaded by pywebview WebView2 from `http://127.0.0.1:<port>/`. `index.html` loads
 ## 2. Polling & lifecycle rules
 
 - Global batch poll: `pollTimer = setInterval(pollBatch, 1200)` started by `openBatch`; cleared when leaving the batch route (route guard inside `pollBatch` also prevents writing into a stale DOM after navigation).
+- Background selection/resegment (`batch.stage === 'select'`, not `rendering`): `applyBatchState` shows a progress banner with `stage_detail`/`progress`, `updateSummary` mirrors progress in `#set-saved`, `renderScenes` disables autoselect/all/checkbox actions, and `blockReason` prevents rendering until selection finishes.
 - Editor render poll: `ED.renderPoll` (`setInterval` 1200 ms in `edStartPoll`, `edStopPoll` clears). While `st.rendering` it refreshes progress bar/stage; when `wasRendering` turns false it re-fetches full `/editor` state, calls `edApplyState` (rebuilds model from new `final.mp4`/`scenes.json`, reloads video `src` with `?t=<mtime>` cache-buster, reloads wave and thumbs via `thumb_t`/`wave_t` tokens) and toasts completion/error/cancelled.
 - Always use `edLeave()` (called when leaving editor route) to remove `document` `keydown` listener (`ED.keyHandler`), window `resize` listener, rAF loop (`ED.raf`), poll timers and pause/clear `<video>` `src` — otherwise global hotkeys leak into other pages.
 
