@@ -62,6 +62,7 @@ const ICONS = {
   flag: '<path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><path d="M4 22v-7"/>',
   undo: '<path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/>',
   redo: '<path d="M21 7v6h-6"/><path d="M3 17a9 9 0 0 1 9-9 9 9 0 0 1 6 2.3L21 13"/>',
+  grip: '<circle cx="9" cy="5" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="9" cy="19" r="1"/><circle cx="15" cy="5" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="15" cy="19" r="1"/>',
 };
 
 function ic(name, size = 16) {
@@ -108,6 +109,7 @@ const I18N = {
     'batch.back': 'Видео', 'batch.namePh': 'Название видео',
     'files.title': 'Файлы', 'files.add': 'Добавить файлы', 'files.empty': 'Перетащите видео в окно или нажмите «Добавить файлы»', 'files.rm': 'Убрать из видео',
     'files.reanalyze': 'Пересчитать анализ', 'files.mode3': '3 дорожки', 'files.modeN': '{n} дорожк.', 'files.mode1': '1 дорожка',
+    'files.up': 'Выше', 'files.down': 'Ниже', 'files.drag': 'Изменить порядок',
     'set.title': 'Параметры сборки', 'set.saved': 'Сохранено', 'set.saving': 'Сохранение…',
     'set.target': 'Итоговый хронометраж', 'set.min': 'мин', 'set.srcRuntime': 'Исходный хронометраж', 'set.tmode.manual': 'Вручную', 'set.tmode.auto': 'Авто', 'set.autoInfo': 'Авто: {min} мин', 'set.autoThreshold': 'порог {v}',
     'sum.source': 'Исходники', 'sum.selected': 'Выбрано / цель', 'sum.clips': 'Клипов', 'sum.clipsSub': 'после склейки соседних', 'sum.preset': 'Качество', 'sum.videos': '{n} видео',
@@ -206,6 +208,9 @@ const I18N = {
     'tip.scNone': 'Снять все галочки со сцен.',
     'tip.scRate': 'Попросить нейросеть заново оценить сцены файла.',
     'tip.reanalyze': 'Пересчитать анализ: границы сцен, признаки и оценки по новым настройкам, без повторного распознавания речи.',
+    'tip.fileUp': 'Передвинуть файл выше. Порядок файлов определяет порядок сцен в итоге.',
+    'tip.fileDown': 'Передвинуть файл ниже. Порядок файлов определяет порядок сцен в итоге.',
+    'tip.fileDrag': 'Перетащите, чтобы изменить порядок файлов. Порядок файлов определяет порядок сцен в итоге.',
     'tip.openFolder': 'Открыть папку с готовым final.mp4 в проводнике.',
     'tip.uploaded': 'Отметить итог как опубликованный: видео получит статус «Опубликовано».',
     'tip.cleanup': 'После публикации исходники можно переместить в корзину Windows, чтобы освободить место.',
@@ -274,6 +279,7 @@ const I18N = {
     'batch.back': 'Videos', 'batch.namePh': 'Video name',
     'files.title': 'Files', 'files.add': 'Add files', 'files.empty': 'Drop videos into the window or click “Add files”', 'files.rm': 'Remove from video',
     'files.reanalyze': 'Re-run analysis', 'files.mode3': '3 tracks', 'files.modeN': '{n} tracks', 'files.mode1': '1 track',
+    'files.up': 'Move up', 'files.down': 'Move down', 'files.drag': 'Reorder',
     'set.title': 'Assembly settings', 'set.saved': 'Saved', 'set.saving': 'Saving…',
     'set.target': 'Final runtime', 'set.min': 'min', 'set.srcRuntime': 'Source runtime', 'set.tmode.manual': 'Manual', 'set.tmode.auto': 'Auto', 'set.autoInfo': 'Auto: {min} min', 'set.autoThreshold': 'threshold {v}',
     'sum.source': 'Sources', 'sum.selected': 'Selected / target', 'sum.clips': 'Clips', 'sum.clipsSub': 'after merging adjacent', 'sum.preset': 'Quality', 'sum.videos': '{n} video(s)',
@@ -372,6 +378,9 @@ const I18N = {
     'tip.scNone': 'Uncheck all scenes.',
     'tip.scRate': 'Ask the model to rate the file scenes again.',
     'tip.reanalyze': 'Re-run analysis: scene boundaries, features and scores with current settings, without transcribing again.',
+    'tip.fileUp': 'Move the file up. File order determines the scene order in the result.',
+    'tip.fileDown': 'Move the file down. File order determines the scene order in the result.',
+    'tip.fileDrag': 'Drag to reorder files. File order determines the scene order in the result.',
     'tip.openFolder': 'Open the folder with the finished final.mp4 in Explorer.',
     'tip.uploaded': 'Mark the result as published: the video gets the Published status.',
     'tip.cleanup': 'After publishing, sources can be moved to the Windows Recycle Bin to free space.',
@@ -913,6 +922,7 @@ function mount(html) {
 
 async function refreshRoute() {
   if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+  filesDragId = null;
   edLeave();
   closeFloatMenu();
   hideTip();
@@ -1412,7 +1422,7 @@ function applyBatchState(data, force) {
   updateSummary(data);
 
   const fSig = JSON.stringify([b.status, data.files.map((f) => [f.id, f.status, f.stage, Math.round(f.progress), f.error, f.mode, f.duration, f.size, f.width, f.height, f.fps, f.audio_tracks])]);
-  if (force || fSig !== bsSigs.files) { bsSigs.files = fSig; renderFiles(data); }
+  if (!filesDragId && (force || fSig !== bsSigs.files)) { bsSigs.files = fSig; renderFiles(data); }
 
   const pSig = JSON.stringify([APP && APP.preset_mbps, APP && APP.render_speed, b.quality_preset, b.target_minutes, data.totals.selected_seconds, data.totals.clips, data.files.map((f) => [f.status, f.fps, f.width, f.height]), !!$('#f-presets')]);
   if (force || pSig !== bsSigs.presets) { bsSigs.presets = pSig; if ($('#f-presets')) renderPresets(); }
@@ -1435,6 +1445,66 @@ function applyBatchState(data, force) {
 
 // files
 
+let filesDragId = null;
+
+async function saveFileOrder(order) {
+  try {
+    const st = await api('POST', `/api/batches/${route.id}/files/order`, { order });
+    if (st) applyBatchState(st, false);
+  } catch (e) { toast(e.message, 'error'); }
+}
+
+function clearFileDropMarks(el) {
+  $$('.file-row', el).forEach((r) => r.classList.remove('dragging', 'drop-before', 'drop-after'));
+}
+
+function wireFileDnD(el, ids) {
+  const rows = $$('.file-row', el);
+  let dragId = null;
+  rows.forEach((row) => {
+    const fid = parseInt(row.dataset.fid, 10);
+    const grip = $('.file-grip', row);
+    if (!grip) return;
+    grip.addEventListener('dragstart', (e) => {
+      dragId = fid;
+      filesDragId = fid;
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', String(fid));
+      try { e.dataTransfer.setDragImage(row, 16, 16); } catch (err) { /* ignore */ }
+      row.classList.add('dragging');
+    });
+    grip.addEventListener('dragend', () => {
+      dragId = null;
+      filesDragId = null;
+      clearFileDropMarks(el);
+    });
+    row.addEventListener('dragover', (e) => {
+      if (dragId == null) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+      if (fid === dragId) return;
+      const rect = row.getBoundingClientRect();
+      const after = e.clientY > rect.top + rect.height / 2;
+      rows.forEach((r) => r.classList.remove('drop-before', 'drop-after'));
+      row.classList.add(after ? 'drop-after' : 'drop-before');
+    });
+    row.addEventListener('drop', (e) => {
+      if (dragId == null) return;
+      e.preventDefault();
+      const movedId = dragId;
+      const after = row.classList.contains('drop-after');
+      const next = ids.filter((x) => x !== movedId);
+      const ti = next.indexOf(fid);
+      dragId = null;
+      filesDragId = null;
+      clearFileDropMarks(el);
+      if (ti < 0) return;
+      next.splice(after ? ti + 1 : ti, 0, movedId);
+      if (next.join(',') !== ids.join(',')) saveFileOrder(next);
+    });
+  });
+}
+
 function renderFiles(d) {
   const el = $('#files-list');
   const cnt = $('#files-count');
@@ -1443,7 +1513,9 @@ function renderFiles(d) {
     el.innerHTML = `<div class="files-empty">${ic('upload')}<span>${t('files.empty')}</span></div>`;
     return;
   }
-  el.innerHTML = d.files.map((f) => {
+  const orderable = d.files.length > 1 && !['rendering', 'archived'].includes(d.batch.status);
+  const ids = d.files.map((f) => f.id);
+  el.innerHTML = d.files.map((f, idx) => {
     const color = FILE_STATUS[f.status] || 'muted';
     const modeLabel = f.mode === 'full3' ? t('files.mode3') : f.mode === 'simple' ? (f.audio_tracks > 1 ? t('files.modeN', { n: f.audio_tracks }) : t('files.mode1')) : '';
     const removable = ['draft', 'review', 'analyzing'].includes(d.batch.status) && f.status !== 'analyzing';
@@ -1460,12 +1532,21 @@ function renderFiles(d) {
     } else if (f.status === 'error') {
       status = `<div class="f-error">${ic('alert', 14)}<span class="flex1">${esc(f.error || '')}</span><button class="btn sm" data-retry="${f.id}">${t('common.retry')}</button></div>`;
     }
-    return `<div class="file-row">
+    const reorder = orderable
+      ? `<span class="file-grip" draggable="true" role="button" aria-label="${esc(t('files.drag'))}" data-tip="${esc(t('tip.fileDrag'))}">${ic('grip', 15)}</span>`
+      : '';
+    const moveBtns = orderable
+      ? `<button type="button" class="icon-btn file-move" data-mv="${f.id}" data-dir="-1" data-tip="${esc(t('tip.fileUp'))}" data-tip-head="${esc(t('files.up'))}" ${idx === 0 ? 'disabled' : ''}>${ic('chevronUp', 15)}</button>
+         <button type="button" class="icon-btn file-move" data-mv="${f.id}" data-dir="1" data-tip="${esc(t('tip.fileDown'))}" data-tip-head="${esc(t('files.down'))}" ${idx === d.files.length - 1 ? 'disabled' : ''}>${ic('chevronDown', 15)}</button>`
+      : '';
+    return `<div class="file-row" data-fid="${f.id}">
+      ${reorder}
       <span class="file-icon">${ic('film')}</span>
       <div class="flex1">
         <div class="file-top">
           <span class="file-name flex1" title="${esc(f.path)}">${esc(f.name)}</span>
           <span class="status ${color}"><span class="dot"></span>${t('fstatus.' + f.status)}</span>
+          ${moveBtns}
           ${f.status === 'ready' ? `<button class="icon-btn" data-reanalyze="${f.id}" data-tip="${esc(t('tip.reanalyze'))}" data-tip-head="${esc(t('files.reanalyze'))}">${ic('rotateCw')}</button>` : ''}
           ${removable ? `<button class="icon-btn" data-rm="${f.id}" title="${t('files.rm')}">${ic('x')}</button>` : ''}
         </div>
@@ -1492,6 +1573,20 @@ function renderFiles(d) {
       catch (e) { toast(e.message, 'error'); }
     };
   });
+  if (orderable) {
+    $$('[data-mv]', el).forEach((btn) => {
+      btn.onclick = () => {
+        const i = ids.indexOf(parseInt(btn.dataset.mv, 10));
+        const j = i + parseInt(btn.dataset.dir, 10);
+        if (i < 0 || j < 0 || j >= ids.length) return;
+        const next = ids.slice();
+        next[i] = ids[j];
+        next[j] = ids[i];
+        saveFileOrder(next);
+      };
+    });
+    wireFileDnD(el, ids);
+  }
 }
 
 // scenes

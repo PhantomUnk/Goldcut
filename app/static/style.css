@@ -736,3 +736,10 @@ table.scenes td.c-title { line-height: 1.35; }
 .res-note { flex-wrap: wrap; gap: 8px 12px; }
 .res-note .rn-text { flex: 1 1 180px; min-width: 0; }
 .ed-tl-inner.has-adds .ed-cuts { bottom: 36px; }
+.file-grip { width: 20px; height: 28px; display: inline-flex; align-items: center; justify-content: center; color: var(--muted); cursor: grab; flex: none; border-radius: 6px; user-select: none; }
+.file-grip:hover { color: var(--text); background: var(--raised-2); }
+.file-grip:active { cursor: grabbing; }
+.file-row.dragging { opacity: 0.45; }
+.file-row.drop-before { box-shadow: inset 0 2px 0 var(--accent); }
+.file-row.drop-after { box-shadow: inset 0 -2px 0 var(--accent); }
+.icon-btn:disabled { opacity: 0.3; cursor: default; pointer-events: none; }

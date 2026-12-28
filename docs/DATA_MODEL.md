@@ -44,7 +44,7 @@ Connection rules in `app/db.py`:
 | `stage`, `stage_detail`, `progress` | stage text, detail text (`_ensure_columns`), 0–100 float | Per-file analysis stage shown in UI |
 | `error` | TEXT NULL | Fatal analysis error |
 | `rating_error` | TEXT NULL | Non-fatal LLM rating error (file still becomes `ready` with `score=NULL` scenes) |
-| `order_idx` | INTEGER NN `0` | Order within batch — sorted by filename `natural_key` in `add_files`; also used by editor rebuild ordering |
+| `order_idx` | INTEGER NN `0` | Order within batch — new files are appended in drop/pick order in `add_files`; changed manually via `POST /api/batches/{id}/files/order`; also used by editor rebuild ordering |
 | `created_at` | REAL NN | Insert timestamp |
 
 `scenes` — scene segment belonging to a file (cascade-deleted with file):

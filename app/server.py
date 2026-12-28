@@ -15,10 +15,6 @@ from .media import find_tool
 from .worker import worker
 
 
-def natural_key(text: str):
-    return [int(p) if p.isdigit() else p.lower() for p in re.split(r"(\d+)", text)]
-
-
 def fmt_bytes(n) -> str:
     n = float(n or 0)
     for unit in ("Б", "КБ", "МБ", "ГБ"):
@@ -310,6 +306,8 @@ def add_files(batch_id: int, payload: dict = Body(...)):
         raise HTTPException(400, "paths должен быть списком")
     existing = db.query("SELECT path FROM files WHERE batch_id=?", (batch_id,))
     known = {os.path.normcase(os.path.abspath(f["path"])) for f in existing}
+    last = db.query_one("SELECT COALESCE(MAX(order_idx), -1) AS m FROM files WHERE batch_id=?", (batch_id,))
+    next_ord = int(last["m"]) + 1
     added, skipped = [], []
     t = db.now()
     for raw in raw_paths:
@@ -330,15 +328,13 @@ def add_files(batch_id: int, payload: dict = Body(...)):
         known.add(key)
         st = p.stat()
         fid = db.execute(
-            "INSERT INTO files(batch_id, path, name, size, mtime, status, created_at) VALUES(?,?,?,?,?,?,?)",
-            (batch_id, str(p), p.name, st.st_size, st.st_mtime, "pending", t),
+            "INSERT INTO files(batch_id, path, name, size, mtime, status, order_idx, created_at) VALUES(?,?,?,?,?,?,?,?)",
+            (batch_id, str(p), p.name, st.st_size, st.st_mtime, "pending", next_ord, t),
         )
+        next_ord += 1
         added.append(fid)
 
     if added:
-        all_files = db.query("SELECT id, name FROM files WHERE batch_id=?", (batch_id,))
-        for i, f in enumerate(sorted(all_files, key=lambda x: natural_key(x["name"]))):
-            db.execute("UPDATE files SET order_idx=? WHERE id=?", (i, f["id"]))
         new_name = b["name"]
         if not new_name:
             first = db.query_one("SELECT name FROM files WHERE id=?", (added[0],))
@@ -360,6 +356,28 @@ def add_files(batch_id: int, payload: dict = Body(...)):
         "skipped": skipped,
         "state": state,
     }
+
+
+@app.post("/api/batches/{batch_id}/files/order")
+def reorder_files(batch_id: int, payload: dict = Body(...)):
+    b = get_batch(batch_id)
+    if b["status"] in ("rendering", "archived"):
+        raise HTTPException(400, "Недоступно в этом статусе видео")
+    raw = payload.get("order")
+    if not isinstance(raw, list) or not raw:
+        raise HTTPException(400, "order должен быть списком id файлов")
+    try:
+        ids = [int(x) for x in raw]
+    except Exception:
+        raise HTTPException(400, "order должен содержать id файлов")
+    existing = [f["id"] for f in db.query("SELECT id FROM files WHERE batch_id=?", (batch_id,))]
+    if len(ids) != len(set(ids)) or set(ids) != set(existing):
+        raise HTTPException(400, "order должен содержать все файлы видео")
+    for i, fid in enumerate(ids):
+        db.execute("UPDATE files SET order_idx=? WHERE id=? AND batch_id=?", (i, fid, batch_id))
+    db.execute("UPDATE batches SET updated_at=? WHERE id=?", (db.now(), batch_id))
+    db.log_event(batch_id, "Порядок файлов изменён")
+    return build_batch_state(batch_id)
 
 
 @app.delete("/api/batches/{batch_id}/files/{file_id}")
