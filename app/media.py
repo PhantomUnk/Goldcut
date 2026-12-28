@@ -4,6 +4,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 from fractions import Fraction
 from pathlib import Path
 
@@ -16,6 +17,32 @@ class MediaError(Exception):
 
 class Cancelled(Exception):
     pass
+
+
+class CancelToken:
+    def __init__(self, *events):
+        self._events = [e for e in events if e is not None]
+
+    def is_set(self) -> bool:
+        return any(e.is_set() for e in self._events)
+
+
+def check_cancel(cancel_event):
+    if cancel_event is not None and cancel_event.is_set():
+        raise Cancelled()
+
+
+def cancellable_sleep(seconds: float, cancel_event=None):
+    if cancel_event is None:
+        time.sleep(seconds)
+        return
+    end = time.monotonic() + max(0.0, float(seconds))
+    while True:
+        check_cancel(cancel_event)
+        left = end - time.monotonic()
+        if left <= 0:
+            return
+        time.sleep(min(0.1, left))
 
 
 _encoder = None
@@ -47,8 +74,51 @@ def require_tool(name: str) -> str:
     return p
 
 
-def run(cmd, timeout=None, check=True):
-    r = subprocess.run([str(c) for c in cmd], capture_output=True, timeout=timeout, **_flags())
+def _kill_proc(proc):
+    try:
+        proc.kill()
+    except Exception:
+        pass
+    try:
+        proc.communicate(timeout=5)
+    except Exception:
+        try:
+            proc.wait(timeout=5)
+        except Exception:
+            pass
+
+
+def _run_capture(cmd, timeout=None, cancel_event=None):
+    args = [str(c) for c in cmd]
+    if cancel_event is None:
+        return subprocess.run(args, capture_output=True, timeout=timeout, **_flags())
+    check_cancel(cancel_event)
+    proc = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, **_flags())
+    deadline = time.monotonic() + timeout if timeout else None
+    try:
+        while True:
+            check_cancel(cancel_event)
+            wait = 0.2
+            if deadline is not None:
+                left = deadline - time.monotonic()
+                if left <= 0:
+                    raise subprocess.TimeoutExpired(args, timeout)
+                wait = min(wait, left)
+            try:
+                out, err = proc.communicate(timeout=wait)
+                return subprocess.CompletedProcess(args, proc.returncode, out, err)
+            except subprocess.TimeoutExpired:
+                continue
+    except subprocess.TimeoutExpired:
+        _kill_proc(proc)
+        raise
+    except BaseException:
+        _kill_proc(proc)
+        raise
+
+
+def run(cmd, timeout=None, check=True, cancel_event=None):
+    r = _run_capture(cmd, timeout=timeout, cancel_event=cancel_event)
     if check and r.returncode != 0:
         err = r.stderr.decode("utf-8", "replace").strip()
         raise MediaError(f"{Path(str(cmd[0])).stem}: {(err[-600:] or 'ошибка выполнения')}")
@@ -65,10 +135,10 @@ def parse_fps(text: str) -> float:
         return 0.0
 
 
-def probe(path) -> dict:
+def probe(path, cancel_event=None) -> dict:
     ffprobe = require_tool("ffprobe")
     try:
-        r = run([ffprobe, "-v", "error", "-print_format", "json", "-show_format", "-show_streams", str(path)], timeout=120)
+        r = run([ffprobe, "-v", "error", "-print_format", "json", "-show_format", "-show_streams", str(path)], timeout=120, cancel_event=cancel_event)
     except subprocess.TimeoutExpired:
         raise MediaError("ffprobe не успел прочитать файл (таймаут)")
     except MediaError:
@@ -112,18 +182,19 @@ def probe(path) -> dict:
     }
 
 
-def extract_wav(src, track: int, out_wav):
+def extract_wav(src, track: int, out_wav, cancel_event=None):
     ffmpeg = require_tool("ffmpeg")
     run(
         [ffmpeg, "-y", "-v", "error", "-i", str(src), "-map", f"0:a:{track}", "-vn",
          "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", str(out_wav)],
         timeout=3600,
+        cancel_event=cancel_event,
     )
 
 
-def extract_mix_wav(src, n_tracks: int, out_wav):
+def extract_mix_wav(src, n_tracks: int, out_wav, cancel_event=None):
     if n_tracks <= 1:
-        extract_wav(src, 0, out_wav)
+        extract_wav(src, 0, out_wav, cancel_event=cancel_event)
         return
     ffmpeg = require_tool("ffmpeg")
     inputs = "".join(f"[0:a:{i}]" for i in range(n_tracks))
@@ -132,15 +203,16 @@ def extract_mix_wav(src, n_tracks: int, out_wav):
         [ffmpeg, "-y", "-v", "error", "-i", str(src), "-filter_complex", fl, "-map", "[a]",
          "-vn", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", str(out_wav)],
         timeout=3600,
+        cancel_event=cancel_event,
     )
 
 
-def measure_lufs(src, track: int):
+def measure_lufs(src, track: int, cancel_event=None):
     ffmpeg = require_tool("ffmpeg")
-    r = subprocess.run(
+    r = _run_capture(
         [ffmpeg, "-hide_banner", "-nostats", "-i", str(src), "-map", f"0:a:{track}", "-vn",
          "-af", "ebur128=framelog=quiet", "-f", "null", "-"],
-        capture_output=True, **_flags(),
+        cancel_event=cancel_event,
     )
     text = r.stderr.decode("utf-8", "replace")
     m = re.findall(r"I:\s+(-?[\d.]+) LUFS", text)
@@ -206,6 +278,7 @@ def color_args(tags: dict) -> list:
 
 def render_clip(src, start, end, fps, n_frames, gains_db, n_tracks, mode, cq, out_video, out_wav,
                 fade, encoder, color_tags=None, vf=None, progress_cb=None, cancel_event=None, render_cfg=None):
+    check_cancel(cancel_event)
     ffmpeg = require_tool("ffmpeg")
     ss = float(Fraction(int(start * fps)) / fps)
     dur = float(Fraction(int(n_frames)) / fps)
@@ -258,6 +331,7 @@ def render_clip(src, start, end, fps, n_frames, gains_db, n_tracks, mode, cq, ou
     finally:
         if proc.poll() is None:
             proc.kill()
+    check_cancel(cancel_event)
     if code != 0:
         raise MediaError("ffmpeg: " + " | ".join(tail[-4:])[:500])
     if not out_video.exists() or not out_wav.exists():
@@ -272,19 +346,21 @@ def write_concat_list(items, path):
     Path(path).write_text("".join(lines), encoding="utf-8")
 
 
-def concat_audio(wav_items, out_wav, list_path):
+def concat_audio(wav_items, out_wav, list_path, cancel_event=None):
+    check_cancel(cancel_event)
     ffmpeg = require_tool("ffmpeg")
     write_concat_list(wav_items, list_path)
     run([ffmpeg, "-hide_banner", "-loglevel", "error", "-y", "-f", "concat", "-safe", "0",
-         "-i", str(list_path), "-c", "copy", str(out_wav)], timeout=3600)
+         "-i", str(list_path), "-c", "copy", str(out_wav)], timeout=3600, cancel_event=cancel_event)
 
 
-def measure_loudnorm(wav_path, target_i: float = -16.0) -> dict:
+def measure_loudnorm(wav_path, target_i: float = -16.0, cancel_event=None) -> dict:
+    check_cancel(cancel_event)
     ffmpeg = require_tool("ffmpeg")
-    r = subprocess.run(
+    r = _run_capture(
         [ffmpeg, "-hide_banner", "-nostats", "-i", str(wav_path), "-af",
          f"loudnorm=I={target_i}:TP=-2:LRA=11:print_format=json", "-f", "null", "-"],
-        capture_output=True, **_flags(),
+        cancel_event=cancel_event,
     )
     text = r.stderr.decode("utf-8", "replace")
     m = re.search(r'\{[^{}]*"input_i"[^{}]*\}', text, re.S)
@@ -293,7 +369,8 @@ def measure_loudnorm(wav_path, target_i: float = -16.0) -> dict:
     return json.loads(m.group(0))
 
 
-def assemble_final(video_items, mix_wav, out_path, list_path, loudnorm_json: dict, target_i: float = -16.0, audio_bitrate: str = "256k"):
+def assemble_final(video_items, mix_wav, out_path, list_path, loudnorm_json: dict, target_i: float = -16.0, audio_bitrate: str = "256k", cancel_event=None):
+    check_cancel(cancel_event)
     ffmpeg = require_tool("ffmpeg")
     if not re.fullmatch(r"\d+[kK]?", str(audio_bitrate)):
         audio_bitrate = "256k"
@@ -307,4 +384,5 @@ def assemble_final(video_items, mix_wav, out_path, list_path, loudnorm_json: dic
          "-i", str(mix_wav), "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", "-af", af,
          "-c:a", "aac", "-b:a", audio_bitrate, "-movflags", "+faststart", "-shortest", str(out_path)],
         timeout=7200,
+        cancel_event=cancel_event,
     )

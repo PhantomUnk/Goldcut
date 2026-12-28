@@ -4,6 +4,8 @@ import threading
 import wave
 from pathlib import Path
 
+from . import media
+
 _dll_handles = []
 _dll_ready = False
 _load_lock = threading.Lock()
@@ -68,38 +70,60 @@ def _load_slot_model(slot: int, name: str, fallback: str, allow_cpu: bool = True
         return used, model
 
 
-def _run(model, used_name, wav_path, language, beam_size, vad_filter, progress_cb) -> dict:
+def _run(model, used_name, wav_path, language, beam_size, vad_filter, progress_cb, cancel_event=None) -> dict:
+    media.check_cancel(cancel_event)
     segments, info = model.transcribe(
         str(wav_path), language=language, vad_filter=vad_filter, word_timestamps=False, beam_size=beam_size
     )
     out = []
     duration = float(info.duration or 0) or 1.0
-    for seg in segments:
-        text = seg.text.strip()
-        if text:
-            out.append({"start": round(float(seg.start), 3), "end": round(float(seg.end), 3), "text": text})
-        if progress_cb:
-            progress_cb(min(1.0, max(0.0, float(seg.end) / duration)))
+    try:
+        for seg in segments:
+            media.check_cancel(cancel_event)
+            text = seg.text.strip()
+            if text:
+                out.append({"start": round(float(seg.start), 3), "end": round(float(seg.end), 3), "text": text})
+            if progress_cb:
+                progress_cb(min(1.0, max(0.0, float(seg.end) / duration)))
+    finally:
+        close = getattr(segments, "close", None)
+        if close:
+            try:
+                close()
+            except Exception:
+                pass
+    media.check_cancel(cancel_event)
     if progress_cb:
         progress_cb(1.0)
     return {"model": used_name, "language": getattr(info, "language", None) or language or "auto", "duration": float(info.duration or 0), "segments": out}
 
 
 def transcribe(wav_path, model_name: str, fallback_model: str, language="auto", beam_size: int = 5,
-               vad_filter: bool = True, progress_cb=None, slot: int = 0) -> dict:
+               vad_filter: bool = True, progress_cb=None, slot: int = 0, cancel_event=None) -> dict:
     """slot > 0 · отдельная копия модели на GPU (параллельно); при нехватке VRAM/отсутствии GPU · общая модель под локом (GPU или CPU)."""
     slot = max(0, int(slot or 0))
+    media.check_cancel(cancel_event)
     if not language or str(language).lower() == "auto":
         language = None
     if slot > 0:
         try:
             used, model = _load_slot_model(slot, model_name, fallback_model, allow_cpu=False)
-            return _run(model, used, wav_path, language, beam_size, vad_filter, progress_cb)
+            media.check_cancel(cancel_event)
+            return _run(model, used, wav_path, language, beam_size, vad_filter, progress_cb, cancel_event=cancel_event)
+        except media.Cancelled:
+            raise
         except Exception:
             pass
-    with _shared_lock:
+    while True:
+        media.check_cancel(cancel_event)
+        if _shared_lock.acquire(timeout=0.2):
+            break
+    try:
         used, model = _load_slot_model(0, model_name, fallback_model, allow_cpu=True)
-        return _run(model, used, wav_path, language, beam_size, vad_filter, progress_cb)
+        media.check_cancel(cancel_event)
+        return _run(model, used, wav_path, language, beam_size, vad_filter, progress_cb, cancel_event=cancel_event)
+    finally:
+        _shared_lock.release()
 
 
 def _load_wav_f32(path):
@@ -112,11 +136,13 @@ def _load_wav_f32(path):
     return np.frombuffer(raw, dtype="<i2").astype(np.float32) / 32768.0
 
 
-def vad_intervals(wav_path, threshold: float = 0.5) -> list:
+def vad_intervals(wav_path, threshold: float = 0.5, cancel_event=None) -> list:
+    media.check_cancel(cancel_event)
     _register_cuda_dlls()
     from faster_whisper.vad import VadOptions, get_speech_timestamps
 
     audio = _load_wav_f32(wav_path)
+    media.check_cancel(cancel_event)
     sr = 16000
     opts = VadOptions(
         threshold=threshold,
@@ -125,4 +151,5 @@ def vad_intervals(wav_path, threshold: float = 0.5) -> list:
         speech_pad_ms=100,
     )
     chunks = get_speech_timestamps(audio, opts)
+    media.check_cancel(cancel_event)
     return [[round(c["start"] / sr, 3), round(c["end"] / sr, 3)] for c in chunks]

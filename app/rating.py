@@ -1,11 +1,11 @@
 import hashlib
 import json
 import re
-import time
+import threading
 import urllib.error
 import urllib.request
 
-from . import batches, db, paths, scenes as scenes_mod, settings
+from . import batches, db, media, paths, scenes as scenes_mod, settings
 
 ANTHROPIC_VERSION = "2023-06-01"
 
@@ -143,7 +143,26 @@ def get_rating_cfg() -> dict:
 
 # ---------- HTTP ----------
 
-def _http_json(req, timeout=600):
+def _http_json(req, timeout=600, cancel_event=None):
+    if cancel_event is not None:
+        media.check_cancel(cancel_event)
+        box = {}
+
+        def fetch():
+            try:
+                box["data"] = _http_json(req, timeout=timeout)
+            except BaseException as e:
+                box["err"] = e
+
+        t = threading.Thread(target=fetch, daemon=True)
+        t.start()
+        while t.is_alive():
+            media.check_cancel(cancel_event)
+            t.join(0.1)
+        if "err" in box:
+            raise box["err"]
+        media.check_cancel(cancel_event)
+        return box.get("data")
     with urllib.request.urlopen(req, timeout=timeout) as r:
         raw = r.read().decode("utf-8", "replace")
     try:
@@ -152,7 +171,7 @@ def _http_json(req, timeout=600):
         raise RatingError("сервер вернул не-JSON ответ")
 
 
-def _call_openai(creds: dict, messages: list, cfg: dict, json_mode: bool) -> str:
+def _call_openai(creds: dict, messages: list, cfg: dict, json_mode: bool, cancel_event=None) -> str:
     body = {
         "model": creds["model"],
         "messages": messages,
@@ -167,14 +186,14 @@ def _call_openai(creds: dict, messages: list, cfg: dict, json_mode: bool) -> str
         data=json.dumps(body).encode("utf-8"),
         headers={"Content-Type": "application/json", "Authorization": f"Bearer {creds['key']}"},
     )
-    data = _http_json(req)
+    data = _http_json(req, cancel_event=cancel_event)
     try:
         return data["choices"][0]["message"]["content"] or ""
     except Exception:
         raise RatingError("неожиданный формат ответа API")
 
 
-def _call_anthropic(creds: dict, messages: list, cfg: dict) -> str:
+def _call_anthropic(creds: dict, messages: list, cfg: dict, cancel_event=None) -> str:
     system = "\n\n".join(m["content"] for m in messages if m.get("role") == "system")
     chat = [{"role": "assistant" if m.get("role") == "assistant" else "user", "content": m.get("content", "")} for m in messages if m.get("role") != "system"]
     body = {
@@ -194,7 +213,7 @@ def _call_anthropic(creds: dict, messages: list, cfg: dict) -> str:
             "anthropic-version": ANTHROPIC_VERSION,
         },
     )
-    data = _http_json(req)
+    data = _http_json(req, cancel_event=cancel_event)
     parts = data.get("content") or []
     txt = "".join(p.get("text", "") for p in parts if isinstance(p, dict) and p.get("type") == "text")
     if not txt:
@@ -202,15 +221,18 @@ def _call_anthropic(creds: dict, messages: list, cfg: dict) -> str:
     return txt
 
 
-def ask(creds: dict, messages: list, cfg: dict) -> str:
+def ask(creds: dict, messages: list, cfg: dict, cancel_event=None) -> str:
     json_mode = True
     last_err = ""
     api = creds.get("api") or "openai"
     for attempt in range(4):
+        media.check_cancel(cancel_event)
         try:
             if api == "anthropic":
-                return _call_anthropic(creds, messages, cfg)
-            return _call_openai(creds, messages, cfg, json_mode)
+                return _call_anthropic(creds, messages, cfg, cancel_event=cancel_event)
+            return _call_openai(creds, messages, cfg, json_mode, cancel_event=cancel_event)
+        except media.Cancelled:
+            raise
         except urllib.error.HTTPError as e:
             detail = ""
             try:
@@ -224,12 +246,12 @@ def ask(creds: dict, messages: list, cfg: dict) -> str:
                 continue
             if e.code in (429, 500, 502, 503, 504):
                 last_err = f"HTTP {e.code}"
-                time.sleep(3 * (attempt + 1))
+                media.cancellable_sleep(3 * (attempt + 1), cancel_event)
                 continue
             raise RatingError(f"ошибка API {e.code}: {detail}")
         except (urllib.error.URLError, TimeoutError, ConnectionError, OSError) as e:
             last_err = f"сеть: {e}"
-            time.sleep(3 * (attempt + 1))
+            media.cancellable_sleep(3 * (attempt + 1), cancel_event)
         except RatingError:
             raise
     raise RatingError(f"API не отвечает ({last_err})")
@@ -323,7 +345,7 @@ def _apply_scene_rating(curs, sc: dict, r: dict, transcripts, strength: float, u
     )
 
 
-def _request_batch(creds, sys_prompt, cfg, scs, texts, keys, ids, cache) -> dict:
+def _request_batch(creds, sys_prompt, cfg, scs, texts, keys, ids, cache, cancel_event=None) -> dict:
     parts = []
     ctx = []
     first = ids[0]
@@ -340,11 +362,12 @@ def _request_batch(creds, sys_prompt, cfg, scs, texts, keys, ids, cache) -> dict
         )
     parts.append("Верни JSON с оценкой для каждой сцены: " + ", ".join(str(k + 1) for k in ids) + ".")
     messages = [{"role": "system", "content": sys_prompt}, {"role": "user", "content": "\n\n".join(parts)}]
-    return parse_response(ask(creds, messages, cfg))
+    return parse_response(ask(creds, messages, cfg, cancel_event=cancel_event))
 
 
-def rate_file(file_id: int, force: bool = False, progress_cb=None):
+def rate_file(file_id: int, force: bool = False, progress_cb=None, cancel_event=None):
     """Оценивает сцены файла. Возвращает текст ошибки или None."""
+    media.check_cancel(cancel_event)
     dbf = db.query_one("SELECT * FROM files WHERE id=?", (file_id,))
     if not dbf:
         return "Файл не найден"
@@ -378,19 +401,21 @@ def rate_file(file_id: int, force: bool = False, progress_cb=None):
     report()
     error = None
     for b0 in range(0, len(pending), batch_size):
+        media.check_cancel(cancel_event)
         ids = pending[b0:b0 + batch_size]
         try:
-            res = _request_batch(creds, sys_prompt, cfg, scs, texts, keys, ids, cache)
+            res = _request_batch(creds, sys_prompt, cfg, scs, texts, keys, ids, cache, cancel_event=cancel_event)
         except RatingError as e:
             error = f"Оценка сцен не удалась: {e}"
             break
+        media.check_cancel(cancel_event)
         for k in ids:
             if (k + 1) in res:
                 cache[keys[k]] = res[k + 1]
         missing = [k for k in ids if keys[k] not in cache]
         if missing:
             try:
-                res2 = _request_batch(creds, sys_prompt, cfg, scs, texts, keys, missing, cache)
+                res2 = _request_batch(creds, sys_prompt, cfg, scs, texts, keys, missing, cache, cancel_event=cancel_event)
             except RatingError:
                 res2 = {}
             for k in missing:
@@ -404,6 +429,7 @@ def rate_file(file_id: int, force: bool = False, progress_cb=None):
         done += len(ids)
         report()
 
+    media.check_cancel(cancel_event)
     strength = float((settings.get_app_settings().get("features") or {}).get("strength", 2.0) or 0.0)
     with db.tx() as c:
         for sc, k in zip(scs, keys):
@@ -416,8 +442,9 @@ def rate_file(file_id: int, force: bool = False, progress_cb=None):
     return error
 
 
-def apply_cached_ratings(file_id: int):
+def apply_cached_ratings(file_id: int, cancel_event=None):
     """После пересборки сцен: подставить оценки из кэша по тексту сцены (с учётом фич и hook)."""
+    media.check_cancel(cancel_event)
     dbf = db.query_one("SELECT * FROM files WHERE id=?", (file_id,))
     if not dbf:
         return
@@ -430,9 +457,11 @@ def apply_cached_ratings(file_id: int):
     creds = settings.llm_config()
     p_hash = _prompt_hash(get_system_prompt())
     transcripts = load_transcripts(file_id, dbf.get("mode") or "simple")
+    media.check_cancel(cancel_event)
     strength = float((settings.get_app_settings().get("features") or {}).get("strength", 2.0) or 0.0)
     with db.tx() as c:
         for sc in scs:
+            media.check_cancel(cancel_event)
             text = scene_text(sc["start_sec"], sc["end_sec"], transcripts)
             r = cache.get(scene_key(creds["model"], text, p_hash))
             if r:
@@ -447,8 +476,9 @@ RERANK_PROMPT = """Ты главный монтажёр нарезки игро�
 Ответь строго JSON: {"adjust": [{"id": 123, "score": 7.5}]}."""
 
 
-def rerank_batch(batch_id: int, force: bool = False):
+def rerank_batch(batch_id: int, force: bool = False, cancel_event=None):
     """Второй проход: LLM видит все сцены партии и корректирует оценки относительно друг друга."""
+    media.check_cancel(cancel_event)
     app_s = settings.get_app_settings()
     if not (app_s.get("rerank") or {}).get("enabled", True):
         return None
@@ -501,9 +531,10 @@ def rerank_batch(batch_id: int, force: bool = False):
         {"role": "user", "content": payload + "\n\nВерни JSON с полем adjust для сцен, чью оценку меняешь."},
     ]
     try:
-        txt = ask(creds, messages, cfg)
+        txt = ask(creds, messages, cfg, cancel_event=cancel_event)
     except RatingError as e:
         return f"Переранжирование не удалось: {e}"
+    media.check_cancel(cancel_event)
     m = re.search(r"\{.*\}", txt or "", re.S)
     adjust = {}
     if m:
@@ -516,9 +547,11 @@ def rerank_batch(batch_id: int, force: bool = False):
                     continue
         except Exception:
             adjust = {}
+    media.check_cancel(cancel_event)
     if adjust:
         _apply_adjust(adjust)
-        db.log_event(batch_id, f"Монтажёр пересмотрел оценки: изменено сцен: {len(adjust)}")
+        if db.query_one("SELECT id FROM batches WHERE id=?", (batch_id,)):
+            db.log_event(batch_id, f"Монтажёр пересмотрел оценки: изменено сцен: {len(adjust)}")
     try:
         result_key = _key(_rows())
         cache_p.write_text(json.dumps({"key": key, "adjust": adjust, "result_key": result_key}, ensure_ascii=False), "utf-8")

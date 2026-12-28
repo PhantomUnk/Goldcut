@@ -25,6 +25,10 @@ class Worker:
         self._fut_lock = threading.Lock()
         self._slot_map = {}
         self._slot_lock = threading.Lock()
+        self._scope_lock = threading.Lock()
+        self._scope_tokens = {}
+        self._token_info = {}
+        self._file_latest = {}
 
     def start(self):
         try:
@@ -64,12 +68,74 @@ class Worker:
                 self._slot_map[name] = len(self._slot_map) % self.parallel
             return self._slot_map[name]
 
+    def _new_token(self, kind: str, batch_id, file_id):
+        ev = threading.Event()
+        with self._scope_lock:
+            self._token_info[ev] = (kind, batch_id, file_id)
+            if batch_id is not None:
+                self._scope_tokens.setdefault(("b", batch_id), set()).add(ev)
+            if file_id is not None:
+                self._scope_tokens.setdefault(("f", file_id), set()).add(ev)
+                self._file_latest[file_id] = ev
+        return ev
+
+    def _release_token(self, ev, batch_id, file_id):
+        if ev is None:
+            return
+        with self._scope_lock:
+            self._token_info.pop(ev, None)
+            if batch_id is not None:
+                s = self._scope_tokens.get(("b", batch_id))
+                if s:
+                    s.discard(ev)
+                    if not s:
+                        self._scope_tokens.pop(("b", batch_id), None)
+            if file_id is not None:
+                s = self._scope_tokens.get(("f", file_id))
+                if s:
+                    s.discard(ev)
+                    if not s:
+                        self._scope_tokens.pop(("f", file_id), None)
+                if self._file_latest.get(file_id) is ev:
+                    self._file_latest.pop(file_id, None)
+
+    def _is_latest_file(self, ev, file_id) -> bool:
+        if ev is None:
+            return True
+        with self._scope_lock:
+            cur = self._file_latest.get(file_id)
+            return cur is None or cur is ev
+
+    def cancel_scope(self, batch_id=None, file_id=None):
+        with self._scope_lock:
+            evs = set()
+            if batch_id is not None:
+                evs |= self._scope_tokens.get(("b", batch_id), set())
+            if file_id is not None:
+                evs |= self._scope_tokens.get(("f", file_id), set())
+        for ev in evs:
+            ev.set()
+        return len(evs)
+
+    def active_kinds(self, batch_id: int) -> set:
+        with self._scope_lock:
+            return {info[0] for ev, info in self._token_info.items() if info[1] == batch_id}
+
+    def _token(self, cancel_event):
+        return media.CancelToken(cancel_event, self.cancel_event)
+
     def _analyze_safe(self, payload):
         try:
-            self.analyze_file(payload["file_id"])
+            self.analyze_file(payload["file_id"], payload.get("cancel_event"))
+        except media.Cancelled:
+            pass
         except Exception as e:
-            traceback.print_exc()
-            db.log_event(payload.get("batch_id"), f"Внутренняя ошибка анализа: {e}", "error")
+            if db.query_one("SELECT id FROM files WHERE id=?", (payload["file_id"],)):
+                traceback.print_exc()
+                if db.query_one("SELECT id FROM batches WHERE id=?", (payload.get("batch_id"),)):
+                    db.log_event(payload.get("batch_id"), f"Внутренняя ошибка анализа: {e}", "error")
+        finally:
+            self._release_token(payload.get("cancel_event"), payload.get("batch_id"), payload.get("file_id"))
 
     def _on_fut_done(self, fut):
         with self._fut_lock:
@@ -99,11 +165,11 @@ class Worker:
                     "UPDATE files SET status='analyzing', stage='rate', stage_detail='Оценка сцен', progress=0 WHERE id=?",
                     (f["id"],),
                 )
-                self.q.put(("rate", {"batch_id": f["batch_id"], "file_id": f["id"], "force": False}))
+                self.enqueue("rate", batch_id=f["batch_id"], file_id=f["id"], force=False)
         for f in db.query("SELECT id, batch_id FROM files WHERE status='pending' ORDER BY id"):
             b = db.query_one("SELECT status FROM batches WHERE id=?", (f["batch_id"],))
             if b and b["status"] != "archived":
-                self.q.put(("analyze", {"file_id": f["id"], "batch_id": f["batch_id"]}))
+                self.enqueue("analyze", file_id=f["id"], batch_id=f["batch_id"])
         for b in db.query("SELECT id, status, pending_task FROM batches WHERE pending_task != ''"):
             raw = b["pending_task"]
             if b["status"] == "archived":
@@ -115,16 +181,14 @@ class Worker:
                 task = {}
             if not isinstance(task, dict):
                 task = {}
-            self.q.put((
+            self.enqueue(
                 "select",
-                {
-                    "batch_id": b["id"],
-                    "resegment": bool(task.get("resegment")),
-                    "reset_user": bool(task.get("reset_user")),
-                    "reapply_ratings": bool(task.get("reapply_ratings")),
-                    "task": raw,
-                },
-            ))
+                batch_id=b["id"],
+                resegment=bool(task.get("resegment")),
+                reset_user=bool(task.get("reset_user")),
+                reapply_ratings=bool(task.get("reapply_ratings")),
+                task=raw,
+            )
         try:
             for b in db.query("SELECT id, status FROM batches"):
                 if b["status"] in ("draft", "analyzing", "review"):
@@ -133,6 +197,10 @@ class Worker:
             pass
 
     def enqueue(self, kind, **payload):
+        if "cancel_event" not in payload and (
+            payload.get("batch_id") is not None or payload.get("file_id") is not None
+        ):
+            payload["cancel_event"] = self._new_token(kind, payload.get("batch_id"), payload.get("file_id"))
         self.q.put((kind, payload))
 
     def _loop(self):
@@ -147,8 +215,9 @@ class Worker:
                 else:
                     self.current = (kind, payload)
                     self._drain()
+                    ev = payload.get("cancel_event")
                     if kind == "rate":
-                        self.rate_job(payload["batch_id"], payload.get("file_id"), payload.get("force", False))
+                        self.rate_job(payload["batch_id"], payload.get("file_id"), payload.get("force", False), ev)
                     elif kind == "select":
                         self.select_job(
                             payload["batch_id"],
@@ -156,33 +225,38 @@ class Worker:
                             payload.get("reset_user", False),
                             payload.get("reapply_ratings", False),
                             payload.get("task"),
+                            ev,
                         )
                     elif kind == "render":
-                        self.render_job(payload["batch_id"])
+                        self.render_job(payload["batch_id"], ev)
                     elif kind == "editor_render":
-                        self.editor_render_job(payload["batch_id"], payload.get("payload") or {})
+                        self.editor_render_job(payload["batch_id"], payload.get("payload") or {}, ev)
             except Exception as e:
-                traceback.print_exc()
-                db.log_event(payload.get("batch_id"), f"Внутренняя ошибка воркера: {e}", "error")
+                if db.query_one("SELECT id FROM batches WHERE id=?", (payload.get("batch_id"),)):
+                    traceback.print_exc()
+                    db.log_event(payload.get("batch_id"), f"Внутренняя ошибка воркера: {e}", "error")
             finally:
+                if kind != "analyze":
+                    self._release_token(payload.get("cancel_event"), payload.get("batch_id"), payload.get("file_id"))
                 self.current = None
                 self.q.task_done()
 
     # ---------- анализ ----------
 
-    def analyze_file(self, file_id: int):
+    def analyze_file(self, file_id: int, cancel_event=None):
+        cancel = self._token(cancel_event)
         f = db.query_one("SELECT * FROM files WHERE id=?", (file_id,))
         if not f:
             return
         batch = db.query_one("SELECT * FROM batches WHERE id=?", (f["batch_id"],))
-        if not batch or batch["status"] == "archived":
+        if not batch or batch["status"] == "archived" or f.get("status") == "cancelled":
             return
         wd = paths.WORK_DIR / str(file_id)
         wd.mkdir(parents=True, exist_ok=True)
 
         def progress(stage, pct, detail=""):
             db.execute(
-                "UPDATE files SET stage=?, stage_detail=?, progress=? WHERE id=?",
+                "UPDATE files SET stage=?, stage_detail=?, progress=? WHERE id=? AND status='analyzing'",
                 (stage, detail, round(max(0.0, min(100.0, pct)), 1), file_id),
             )
 
@@ -191,6 +265,7 @@ class Worker:
             (file_id,),
         )
         try:
+            media.check_cancel(cancel)
             src = Path(f["path"])
             if not src.is_file():
                 raise media.MediaError(f"Исходник не найден: {src}")
@@ -213,7 +288,7 @@ class Worker:
             if probe_path.exists():
                 info = json.loads(probe_path.read_text("utf-8"))
             else:
-                info = media.probe(src)
+                info = media.probe(src, cancel_event=cancel)
                 probe_path.write_text(json.dumps(info, ensure_ascii=False), "utf-8")
             n_audio = int(info.get("audio_tracks") or 0)
             if n_audio < 1:
@@ -240,22 +315,26 @@ class Worker:
             slot = self._slot_for_thread()
 
             # 2) аудио для анализа
+            media.check_cancel(cancel)
             progress("audio", 3, "Подготовка аудио")
             if mode == "full3":
                 wavs = [wd / "voice1.wav", wd / "voice2.wav"]
                 for i, w in enumerate(wavs):
+                    media.check_cancel(cancel)
                     if not w.exists():
-                        media.extract_wav(src, i, w)
+                        media.extract_wav(src, i, w, cancel_event=cancel)
                 game_wav = wd / "game.wav"
                 if not game_wav.exists() and int(info.get("audio_tracks") or 0) >= 3:
                     try:
-                        media.extract_wav(src, 2, game_wav)
+                        media.extract_wav(src, 2, game_wav, cancel_event=cancel)
+                    except media.Cancelled:
+                        raise
                     except Exception:
                         pass
             else:
                 wavs = [wd / "analysis.wav"]
                 if not wavs[0].exists():
-                    media.extract_mix_wav(src, n_audio, wavs[0])
+                    media.extract_mix_wav(src, n_audio, wavs[0], cancel_event=cancel)
 
             # 3) транскрипция
             progress("transcribe", 8, "Загрузка модели распознавания речи")
@@ -265,6 +344,7 @@ class Worker:
                 names = ["transcript.json"]
             transcripts = []
             for i, (wav, name) in enumerate(zip(wavs, names)):
+                media.check_cancel(cancel)
                 tp = wd / name
                 if tp.exists():
                     transcripts.append(json.loads(tp.read_text("utf-8")))
@@ -274,26 +354,31 @@ class Worker:
                         progress("transcribe", overall, f"Распознавание речи: дорожка {i + 1} из {len(wavs)}")
 
                     res = transcribe.transcribe(
-                        wav, whisper_model, fallback_model, language, beam_size=beam_size, vad_filter=vad_filter, progress_cb=cb, slot=slot
+                        wav, whisper_model, fallback_model, language, beam_size=beam_size, vad_filter=vad_filter,
+                        progress_cb=cb, slot=slot, cancel_event=cancel,
                     )
+                    media.check_cancel(cancel)
                     tp.write_text(json.dumps(res, ensure_ascii=False), "utf-8")
                     transcripts.append(res)
 
             # 4) VAD
+            media.check_cancel(cancel)
             progress("vad", 57, "Поиск речи")
             vad_path = wd / "vad.json"
             if vad_path.exists():
                 vad = json.loads(vad_path.read_text("utf-8"))
             else:
-                per = [transcribe.vad_intervals(wav) for wav in wavs]
+                per = [transcribe.vad_intervals(wav, cancel_event=cancel) for wav in wavs]
                 speech = []
                 for iv in per:
                     speech.extend(iv)
                 vad = {"per_track": per, "speech": speech}
+                media.check_cancel(cancel)
                 vad_path.write_text(json.dumps(vad), "utf-8")
             speech = vad.get("speech") or []
 
             # 5) сцены (огибающие громкости, движение, границы по фразам и тихим местам, признаки)
+            media.check_cancel(cancel)
             progress("scenes", 59, "Анализ громкости")
             fcfg = app_s.get("features") or {}
             feat_enabled = bool(fcfg.get("enabled", True))
@@ -306,7 +391,8 @@ class Worker:
                     except Exception:
                         game_db = None
                 if game_db is None:
-                    game_db = feat_mod.wav_env_db(wd / "game.wav")
+                    game_db = feat_mod.wav_env_db(wd / "game.wav", cancel_event=cancel)
+                    media.check_cancel(cancel)
                     gep.write_text(json.dumps({"step": feat_mod.STEP, "db": game_db}), "utf-8")
             voice_envs = []
             if feat_enabled:
@@ -317,7 +403,8 @@ class Worker:
                     except Exception:
                         voice_envs = []
                 if not voice_envs:
-                    voice_envs = [feat_mod.wav_env_db(w) for w in wavs]
+                    voice_envs = [feat_mod.wav_env_db(w, cancel_event=cancel) for w in wavs]
+                    media.check_cancel(cancel)
                     vep.write_text(json.dumps({"step": feat_mod.STEP, "voices": voice_envs}), "utf-8")
             motion_vals, motion_fps = None, 1.0
             if feat_enabled and fcfg.get("motion"):
@@ -330,8 +417,12 @@ class Worker:
                         motion_vals = None
                 if motion_vals is None:
                     progress("scenes", 59.5, "Анализ движения")
-                    motion_vals = feat_mod.motion_env(media.require_tool("ffmpeg"), src, flags=media._flags())
+                    motion_vals = feat_mod.motion_env(
+                        media.require_tool("ffmpeg"), src, flags=media._flags(), cancel_event=cancel
+                    )
+                    media.check_cancel(cancel)
                     mp.write_text(json.dumps({"fps": 1.0, "vals": motion_vals}), "utf-8")
+            media.check_cancel(cancel)
             progress("scenes", 61, "Нарезка на сцены")
             sp = settings.batch_settings(batch)["scene"]
             scene_list = scenes_mod.build_scenes(
@@ -362,11 +453,15 @@ class Worker:
                         )
                         for sc in scene_list
                     ]
+                except media.Cancelled:
+                    raise
                 except Exception:
                     feats_list = None
+            media.check_cancel(cancel)
             pipeline.replace_scenes(file_id, scene_list, feats_list)
 
             # 6) оценка сцен (S3)
+            media.check_cancel(cancel)
             progress("rate", 64, "Оценка сцен")
             rating_error = None
             try:
@@ -374,59 +469,96 @@ class Worker:
                     file_id,
                     force=False,
                     progress_cb=lambda frac: progress("rate", 64 + 34 * frac, "Оценка сцен через LLM"),
+                    cancel_event=cancel,
                 )
+            except media.Cancelled:
+                raise
             except Exception as e:
                 rating_error = f"Ошибка оценки сцен: {e}"
+            media.check_cancel(cancel)
             if rating_error:
-                db.execute("UPDATE files SET rating_error=? WHERE id=?", (rating_error, file_id))
+                db.execute("UPDATE files SET rating_error=? WHERE id=? AND status='analyzing'", (rating_error, file_id))
 
-            pipeline.apply_autoselect(batch["id"])
+            pipeline.apply_autoselect(batch["id"], cancel_event=cancel)
+            media.check_cancel(cancel)
             db.execute(
-                "UPDATE files SET status='ready', stage='', stage_detail='', progress=100, error=NULL WHERE id=?",
+                "UPDATE files SET status='ready', stage='', stage_detail='', progress=100, error=NULL "
+                "WHERE id=? AND status='analyzing'",
                 (file_id,),
             )
-            if scene_list and scene_list[0].get("no_speech"):
-                db.log_event(batch["id"], f"{f['name']}: речь не найдена · сделана одна сцена на весь файл", "warn")
-            db.log_event(batch["id"], f"Анализ завершён: {f['name']} · сцен: {len(scene_list)}")
-            notify.notify("analysis_done", name=f["name"], n=len(scene_list))
+            if db.query_one("SELECT id FROM files WHERE id=? AND status='ready'", (file_id,)):
+                if scene_list and scene_list[0].get("no_speech"):
+                    db.log_event(batch["id"], f"{f['name']}: речь не найдена · сделана одна сцена на весь файл", "warn")
+                db.log_event(batch["id"], f"Анализ завершён: {f['name']} · сцен: {len(scene_list)}")
+                notify.notify("analysis_done", name=f["name"], n=len(scene_list))
+        except media.Cancelled:
+            if self._is_latest_file(cancel_event, file_id):
+                still = db.query_one("SELECT status FROM files WHERE id=?", (file_id,))
+                if still is None:
+                    shutil.rmtree(wd, ignore_errors=True)
+                elif still["status"] == "analyzing":
+                    db.execute("DELETE FROM scenes WHERE file_id=?", (file_id,))
+                    db.execute(
+                        "UPDATE files SET status='cancelled', stage='', stage_detail='', progress=0, error=NULL "
+                        "WHERE id=? AND status='analyzing'",
+                        (file_id,),
+                    )
+                    if db.query_one("SELECT id FROM batches WHERE id=?", (f["batch_id"],)):
+                        db.log_event(f["batch_id"], f"Анализ отменён: {f['name']}", "warn")
         except Exception as e:
-            db.execute("DELETE FROM scenes WHERE file_id=?", (file_id,))
-            db.execute(
-                "UPDATE files SET status='error', stage='', stage_detail='', progress=0, error=? WHERE id=?",
-                (str(e), file_id),
-            )
-            db.log_event(f["batch_id"], f"Ошибка анализа «{f['name']}»: {e}", "error")
-            notify.notify("analysis_error", name=f["name"], err=str(e)[:120])
-            traceback.print_exc()
+            if self._is_latest_file(cancel_event, file_id):
+                still = db.query_one("SELECT id, batch_id, status FROM files WHERE id=?", (file_id,))
+                if still is None:
+                    shutil.rmtree(wd, ignore_errors=True)
+                elif still["status"] == "analyzing":
+                    db.execute("DELETE FROM scenes WHERE file_id=?", (file_id,))
+                    db.execute(
+                        "UPDATE files SET status='error', stage='', stage_detail='', progress=0, error=? "
+                        "WHERE id=? AND status='analyzing'",
+                        (str(e), file_id),
+                    )
+                    if db.query_one("SELECT id FROM batches WHERE id=?", (f["batch_id"],)):
+                        db.log_event(f["batch_id"], f"Ошибка анализа «{f['name']}»: {e}", "error")
+                    notify.notify("analysis_error", name=f["name"], err=str(e)[:120])
+                    traceback.print_exc()
         finally:
             try:
-                refresh_batch_status(f["batch_id"])
+                if db.query_one("SELECT id FROM files WHERE id=?", (file_id,)):
+                    refresh_batch_status(f["batch_id"])
                 b2 = db.query_one("SELECT name, status FROM batches WHERE id=?", (f["batch_id"],))
-                if b2 and b2["status"] == "review":
-                    self._maybe_rerank(f["batch_id"])
-                    if batch.get("status") == "analyzing":
+                if b2 and b2["status"] == "review" and not cancel.is_set():
+                    self._maybe_rerank(f["batch_id"], cancel)
+                    if batch.get("status") == "analyzing" and not cancel.is_set():
                         notify.notify("batch_ready", name=b2["name"] or f["name"])
             except Exception:
                 pass
 
-    def _maybe_rerank(self, batch_id: int):
+    def _maybe_rerank(self, batch_id: int, cancel_event=None):
         try:
+            if cancel_event is not None and cancel_event.is_set():
+                return
+            if not db.query_one("SELECT id FROM batches WHERE id=?", (batch_id,)):
+                return
             files = db.query("SELECT status FROM files WHERE batch_id=?", (batch_id,))
             if not files or any(f["status"] in ("pending", "analyzing") for f in files):
                 return
             if not any(f["status"] == "ready" for f in files):
                 return
-            err = rating.rerank_batch(batch_id)
+            err = rating.rerank_batch(batch_id, cancel_event=cancel_event)
             if err:
-                db.log_event(batch_id, err, "warn")
+                if db.query_one("SELECT id FROM batches WHERE id=?", (batch_id,)):
+                    db.log_event(batch_id, err, "warn")
                 return
-            pipeline.apply_autoselect(batch_id)
+            pipeline.apply_autoselect(batch_id, cancel_event=cancel_event)
+        except media.Cancelled:
+            pass
         except Exception:
             traceback.print_exc()
 
     # ---------- повторная оценка ----------
 
-    def rate_job(self, batch_id: int, file_id=None, force: bool = False):
+    def rate_job(self, batch_id: int, file_id=None, force: bool = False, cancel_event=None):
+        cancel = self._token(cancel_event)
         b = db.query_one("SELECT * FROM batches WHERE id=?", (batch_id,))
         if not b or b["status"] == "archived":
             return
@@ -442,46 +574,92 @@ class Worker:
                 (batch_id,),
             )
         for f in files:
+            if cancel.is_set():
+                break
             if not f.get("duration"):
                 continue
+            if not db.query_one("SELECT id FROM files WHERE id=?", (f["id"],)):
+                continue
             fid = f["id"]
-            db.execute("UPDATE files SET status='analyzing', stage='rate', stage_detail='Оценка сцен', progress=0, rating_error=NULL WHERE id=?", (fid,))
+            ftok = self._new_token("rate", batch_id, fid)
+            fcancel = media.CancelToken(cancel, ftok)
+            db.execute(
+                "UPDATE files SET status='analyzing', stage='rate', stage_detail='Оценка сцен', progress=0, rating_error=NULL "
+                "WHERE id=? AND status='analyzing'",
+                (fid,),
+            )
             try:
-                def cb(frac, fid=fid):
-                    db.execute(
-                        "UPDATE files SET progress=? WHERE id=?",
-                        (round(64 + 34 * frac, 1), fid),
-                    )
+                if cancel.is_set():
+                    raise media.Cancelled()
 
-                err = rating.rate_file(fid, force=force, progress_cb=cb)
+                def cb(frac, fid=fid):
+                    if not fcancel.is_set():
+                        db.execute(
+                            "UPDATE files SET progress=? WHERE id=? AND status='analyzing'",
+                            (round(64 + 34 * frac, 1), fid),
+                        )
+
+                media.check_cancel(fcancel)
+                err = rating.rate_file(fid, force=force, progress_cb=cb, cancel_event=fcancel)
+                media.check_cancel(fcancel)
                 if err:
-                    db.execute("UPDATE files SET rating_error=? WHERE id=?", (err, fid))
-                pipeline.apply_autoselect(batch_id)
-                db.execute("UPDATE files SET status='ready', stage='', stage_detail='', progress=100 WHERE id=?", (fid,))
-                db.log_event(batch_id, f"Сцены оценены заново: {f['name']}")
-                notify.notify("rating_done", name=f["name"])
-            except Exception as e:
+                    db.execute("UPDATE files SET rating_error=? WHERE id=? AND status='analyzing'", (err, fid))
+                pipeline.apply_autoselect(batch_id, cancel_event=fcancel)
+                media.check_cancel(fcancel)
                 db.execute(
-                    "UPDATE files SET status='error', stage='', stage_detail='', progress=0, error=? WHERE id=?",
-                    (f"Ошибка оценки сцен: {e}", fid),
+                    "UPDATE files SET status='ready', stage='', stage_detail='', progress=100 "
+                    "WHERE id=? AND status='analyzing'",
+                    (fid,),
                 )
-                db.log_event(batch_id, f"Ошибка оценки «{f['name']}»: {e}", "error")
-                traceback.print_exc()
+                if db.query_one("SELECT id FROM files WHERE id=? AND status='ready'", (fid,)):
+                    if db.query_one("SELECT id FROM batches WHERE id=?", (batch_id,)):
+                        db.log_event(batch_id, f"Сцены оценены заново: {f['name']}")
+                    notify.notify("rating_done", name=f["name"])
+            except media.Cancelled:
+                db.execute(
+                    "UPDATE files SET status='ready', stage='', stage_detail='', progress=100 "
+                    "WHERE id=? AND status='analyzing' AND stage='rate'",
+                    (fid,),
+                )
+                try:
+                    refresh_batch_status(batch_id)
+                except Exception:
+                    pass
+                if cancel.is_set():
+                    break
+            except Exception as e:
+                if db.query_one("SELECT id FROM files WHERE id=?", (fid,)):
+                    db.execute(
+                        "UPDATE files SET status='error', stage='', stage_detail='', progress=0, error=? "
+                        "WHERE id=? AND status='analyzing'",
+                        (f"Ошибка оценки сцен: {e}", fid),
+                    )
+                    if db.query_one("SELECT id FROM batches WHERE id=?", (batch_id,)):
+                        db.log_event(batch_id, f"Ошибка оценки «{f['name']}»: {e}", "error")
+                    traceback.print_exc()
+            finally:
+                self._release_token(ftok, batch_id, fid)
         try:
+            if cancel.is_set():
+                return
+            if not db.query_one("SELECT id FROM batches WHERE id=?", (batch_id,)):
+                return
             files = db.query("SELECT status FROM files WHERE batch_id=?", (batch_id,))
             if files and not any(f["status"] in ("pending", "analyzing") for f in files):
-                self._maybe_rerank(batch_id)
+                self._maybe_rerank(batch_id, cancel)
         except Exception:
             traceback.print_exc()
-        try:
-            refresh_batch_status(batch_id)
-        except Exception:
-            pass
+        finally:
+            try:
+                refresh_batch_status(batch_id)
+            except Exception:
+                pass
 
     # ---------- пересборка сцен и авто-отбор ----------
 
     def select_job(self, batch_id: int, resegment: bool = False, reset_user: bool = False,
-                   reapply_ratings: bool = False, task=None):
+                   reapply_ratings: bool = False, task=None, cancel_event=None):
+        cancel = self._token(cancel_event)
         b = db.query_one("SELECT id, status, pending_task FROM batches WHERE id=?", (batch_id,))
         if not b:
             return
@@ -496,7 +674,7 @@ class Worker:
             return
 
         def report(detail, pct):
-            if b["status"] in ("rendering", "archived"):
+            if cancel.is_set() or b["status"] in ("rendering", "archived"):
                 return
             db.execute(
                 "UPDATE batches SET stage='select', stage_detail=?, progress=? WHERE id=?",
@@ -504,19 +682,23 @@ class Worker:
             )
 
         try:
+            media.check_cancel(cancel)
             report("Пересборка сцен" if resegment else "Подбор сцен", 1)
             if reapply_ratings:
                 files = db.query(
                     "SELECT id FROM files WHERE batch_id=? AND status='ready' ORDER BY order_idx, id", (batch_id,)
                 )
                 for i, f in enumerate(files):
-                    rating.apply_cached_ratings(f["id"])
+                    media.check_cancel(cancel)
+                    rating.apply_cached_ratings(f["id"], cancel_event=cancel)
                     report(f"Пересчёт оценок: файл {i + 1} из {len(files)}", 2 + 8 * (i + 1) / max(1, len(files)))
+            media.check_cancel(cancel)
             if resegment:
                 pipeline.resegment_batch(
                     batch_id,
                     reset_user=reset_user,
                     progress_cb=lambda frac, detail: report(detail, 10 + 80 * frac),
+                    cancel_event=cancel,
                 )
             else:
                 report("Авто-отбор сцен", 5)
@@ -524,11 +706,16 @@ class Worker:
                     batch_id,
                     reset_user=reset_user,
                     progress_cb=lambda frac: report("Авто-отбор сцен", 5 + 90 * frac),
+                    cancel_event=cancel,
                 )
+            media.check_cancel(cancel)
             report("Готово", 100)
+        except media.Cancelled:
+            pass
         except Exception as e:
-            traceback.print_exc()
-            db.log_event(batch_id, f"Ошибка подбора сцен: {e}", "error")
+            if db.query_one("SELECT id FROM batches WHERE id=?", (batch_id,)):
+                traceback.print_exc()
+                db.log_event(batch_id, f"Ошибка подбора сцен: {e}", "error")
         finally:
             if task is not None:
                 # если за время работы успели поставить следующую задачу, stage не сбрасываем
@@ -546,7 +733,8 @@ class Worker:
 
     # ---------- сборка итога ----------
 
-    def _file_lufs(self, f: dict) -> dict:
+    def _file_lufs(self, f: dict, cancel_event=None) -> dict:
+        media.check_cancel(cancel_event)
         wd = pipeline.workdir(f["id"])
         wd.mkdir(parents=True, exist_ok=True)
         p = wd / "lufs.json"
@@ -563,7 +751,9 @@ class Worker:
             tracks = 3 if mode == "full3" else int(f.get("audio_tracks") or 1)
             tracks = min(tracks, int(f.get("audio_tracks") or tracks))
             for i in range(tracks):
-                data["lufs"][str(i)] = media.measure_lufs(f["path"], i)
+                media.check_cancel(cancel_event)
+                data["lufs"][str(i)] = media.measure_lufs(f["path"], i, cancel_event=cancel_event)
+            media.check_cancel(cancel_event)
             p.write_text(json.dumps(data, ensure_ascii=False), "utf-8")
         return data.get("lufs") or {}
 
@@ -587,17 +777,20 @@ class Worker:
         db.execute("UPDATE batches SET output_dir=? WHERE id=?", (str(cand), batch_id))
         return cand
 
-    def render_job(self, batch_id: int):
+    def render_job(self, batch_id: int, cancel_event=None):
+        cancel = self._token(cancel_event)
         b = db.query_one("SELECT * FROM batches WHERE id=?", (batch_id,))
         if not b:
             return
-        if self.cancel_event.is_set():
-            self.cancel_event.clear()
-            db.execute("UPDATE batches SET status='review', stage='', stage_detail='', progress=0 WHERE id=?", (batch_id,))
-            db.log_event(batch_id, "Сборка отменена", "warn")
+        if cancel.is_set():
+            db.execute(
+                "UPDATE batches SET status='review', stage='', stage_detail='', progress=0 WHERE id=? AND status='rendering'",
+                (batch_id,),
+            )
+            if db.query_one("SELECT id FROM batches WHERE id=?", (batch_id,)):
+                db.log_event(batch_id, "Сборка отменена", "warn")
             notify.notify("render_cancelled", name=b["name"] or "-")
             return
-        self.cancel_event.clear()
         tmp = paths.TMP_DIR / f"render_{batch_id}_{int(time.time())}"
         tmp.mkdir(parents=True, exist_ok=True)
         tmp_final = None
@@ -670,7 +863,7 @@ class Worker:
             lufs_by_file = {}
             for f in ready:
                 if any(ff["id"] == f["id"] for ff, _ in plan):
-                    lufs_by_file[f["id"]] = self._file_lufs(f)
+                    lufs_by_file[f["id"]] = self._file_lufs(f, cancel)
 
             total = len(plan)
             v_items, a_items, clips_meta = [], [], []
@@ -678,8 +871,7 @@ class Worker:
             cdir = editor.clips_dir(batch_id)
             cdir.mkdir(parents=True, exist_ok=True)
             for k, (f, c) in enumerate(plan, 1):
-                if self.cancel_event.is_set():
-                    raise media.Cancelled()
+                media.check_cancel(cancel)
                 db.execute(
                     "UPDATE batches SET stage='render', stage_detail=?, progress=? WHERE id=?",
                     (
@@ -735,8 +927,11 @@ class Worker:
 
                     media.render_clip(
                         f["path"], c["start"], c["end"], fps, n, gains, ntr, mode, cq, v, w, fade,
-                        encoder, color_tags, vf, clip_progress, self.cancel_event, rcfg,
+                        encoder, color_tags, vf, clip_progress, cancel, rcfg,
                     )
+                    media.check_cancel(cancel)
+                    if not db.query_one("SELECT id FROM batches WHERE id=?", (batch_id,)):
+                        raise media.Cancelled()
                     os.replace(v, v_cached)
                     os.replace(w, w_cached)
                 else:
@@ -771,25 +966,35 @@ class Worker:
                 (batch_id,),
             )
             mix_wav = tmp / "mix.wav"
-            media.concat_audio(a_items, mix_wav, tmp / "a.txt")
-            if self.cancel_event.is_set():
-                raise media.Cancelled()
+            media.concat_audio(a_items, mix_wav, tmp / "a.txt", cancel_event=cancel)
+            media.check_cancel(cancel)
             db.execute(
                 "UPDATE batches SET stage='loudnorm', stage_detail='Нормализация громкости', progress=93 WHERE id=?",
                 (batch_id,),
             )
-            ln = media.measure_loudnorm(mix_wav, norm_i)
-            if self.cancel_event.is_set():
-                raise media.Cancelled()
+            ln = media.measure_loudnorm(mix_wav, norm_i, cancel_event=cancel)
+            media.check_cancel(cancel)
             db.execute(
                 "UPDATE batches SET stage='finalize', stage_detail='Финальная сборка', progress=96 WHERE id=?",
                 (batch_id,),
             )
-            out_dir = self._batch_output_dir(db.query_one("SELECT * FROM batches WHERE id=?", (batch_id,)), batch_id)
+            b_now = db.query_one("SELECT * FROM batches WHERE id=?", (batch_id,))
+            if not b_now:
+                raise media.Cancelled()
+            out_dir = self._batch_output_dir(b_now, batch_id)
             out_dir.mkdir(parents=True, exist_ok=True)
             tmp_final = out_dir / "final.tmp.mp4"
-            media.assemble_final(v_items, mix_wav, tmp_final, tmp / "v.txt", ln, norm_i, audio_bitrate=str(rcfg.get("audio_bitrate") or "256k"))
+            media.assemble_final(
+                v_items, mix_wav, tmp_final, tmp / "v.txt", ln, norm_i,
+                audio_bitrate=str(rcfg.get("audio_bitrate") or "256k"), cancel_event=cancel,
+            )
+            media.check_cancel(cancel)
+            if not db.query_one("SELECT id FROM batches WHERE id=?", (batch_id,)):
+                raise media.Cancelled()
             editor.replace_retry(tmp_final, out_dir / "final.mp4")
+            tmp_final = None
+            if not db.query_one("SELECT id FROM batches WHERE id=?", (batch_id,)):
+                raise media.Cancelled()
 
             meta = {
                 "batch": b["name"],
@@ -837,9 +1042,13 @@ class Worker:
                     tmp_final.unlink(missing_ok=True)
                 except Exception:
                     pass
-            db.execute("UPDATE batches SET status='review', stage='', stage_detail='', progress=0 WHERE id=?", (batch_id,))
-            db.log_event(batch_id, "Сборка отменена", "warn")
-            notify.notify("render_cancelled", name=b["name"] or "-")
+            if db.query_one("SELECT id FROM batches WHERE id=?", (batch_id,)):
+                db.execute(
+                    "UPDATE batches SET status='review', stage='', stage_detail='', progress=0 WHERE id=? AND status='rendering'",
+                    (batch_id,),
+                )
+                db.log_event(batch_id, "Сборка отменена", "warn")
+                notify.notify("render_cancelled", name=b["name"] or "-")
         except Exception as e:
             shutil.rmtree(tmp, ignore_errors=True)
             if tmp_final is not None:
@@ -847,19 +1056,21 @@ class Worker:
                     tmp_final.unlink(missing_ok=True)
                 except Exception:
                     pass
-            db.execute(
-                "UPDATE batches SET status='review', stage='', stage_detail='', progress=0, error=? WHERE id=?",
-                (str(e), batch_id),
-            )
-            db.log_event(batch_id, f"Ошибка сборки: {e}", "error")
-            notify.notify("render_error", name=b["name"] or "-", err=str(e)[:120])
-            traceback.print_exc()
+            if db.query_one("SELECT id FROM batches WHERE id=?", (batch_id,)):
+                db.execute(
+                    "UPDATE batches SET status='review', stage='', stage_detail='', progress=0, error=? WHERE id=?",
+                    (str(e), batch_id),
+                )
+                db.log_event(batch_id, f"Ошибка сборки: {e}", "error")
+                notify.notify("render_error", name=b["name"] or "-", err=str(e)[:120])
+                traceback.print_exc()
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 
     # ---------- пересборка итога из редактора ----------
 
-    def editor_render_job(self, batch_id: int, payload: dict):
+    def editor_render_job(self, batch_id: int, payload: dict, cancel_event=None):
+        cancel = self._token(cancel_event)
         b = db.query_one("SELECT * FROM batches WHERE id=?", (batch_id,))
         if not b:
             return
@@ -869,18 +1080,19 @@ class Worker:
         prev_upload_url = prev.get("upload_url")
 
         def restore(error=None):
+            if not db.query_one("SELECT id FROM batches WHERE id=?", (batch_id,)):
+                return
             db.execute(
                 "UPDATE batches SET status=?, stage='', stage_detail='', progress=0, error=?, uploaded_at=?, upload_url=?, updated_at=? WHERE id=?",
                 (prev_status, error, prev_uploaded_at, prev_upload_url, db.now(), batch_id),
             )
 
-        if self.cancel_event.is_set():
-            self.cancel_event.clear()
-            restore()
-            db.log_event(batch_id, "Пересборка из редактора отменена", "warn")
-            notify.notify("render_cancelled", name=b["name"] or "-")
+        if cancel.is_set():
+            if db.query_one("SELECT id FROM batches WHERE id=?", (batch_id,)):
+                restore()
+                db.log_event(batch_id, "Пересборка из редактора отменена", "warn")
+                notify.notify("render_cancelled", name=b["name"] or "-")
             return
-        self.cancel_event.clear()
         out_dir = Path(b["output_dir"]) if b.get("output_dir") else None
         tmp = paths.TMP_DIR / f"edit_{batch_id}_{int(time.time())}"
         tmp.mkdir(parents=True, exist_ok=True)
@@ -941,7 +1153,7 @@ class Worker:
             def file_gains(f):
                 mode = f.get("mode") or ("full3" if int(f.get("audio_tracks") or 0) >= 3 else "simple")
                 ntr = 3 if mode == "full3" else int(f.get("audio_tracks") or 1)
-                lufs = self._file_lufs(f)
+                lufs = self._file_lufs(f, cancel)
                 targets = [-20.0, -20.0, -20.0 - game_offset] if mode == "full3" else [-20.0] + [-20.0 - game_offset] * 7
                 gains = []
                 for i in range(ntr):
@@ -968,6 +1180,7 @@ class Worker:
 
             def ensure_cached(f, start, end):
                 """(key, v, a, duration): клип из кэша или нарезка из исходника."""
+                media.check_cancel(cancel)
                 gains, ntr, mode = file_gains(f)
                 vf = clip_vf(f)
                 n = max(1, round((float(end) - float(start)) * ref_fps))
@@ -981,8 +1194,9 @@ class Worker:
                     ta = tmp / f"src_{key}_a.wav"
                     media.render_clip(
                         f["path"], start, end, ref_fps, n, gains, ntr, mode, cq, tv, ta, fade,
-                        encoder, color_tags_of(f), vf, None, self.cancel_event, rcfg,
+                        encoder, color_tags_of(f), vf, None, cancel, rcfg,
                     )
+                    media.check_cancel(cancel)
                     os.replace(tv, v)
                     os.replace(ta, a)
                 return key, v, a, round(n / ref_fps, 3)
@@ -1023,8 +1237,7 @@ class Worker:
                     continue
                 if clip_dur <= 0 or out_s - in_s < 0.5 / ref_fps:
                     continue
-                if self.cancel_event.is_set():
-                    raise media.Cancelled()
+                media.check_cancel(cancel)
                 step_no += 1
                 db.execute(
                     "UPDATE batches SET stage='render', stage_detail=?, progress=? WHERE id=?",
@@ -1072,7 +1285,8 @@ class Worker:
                     if not (pv.exists() and pa.exists() and pv.stat().st_size > 0 and pa.stat().st_size > 0):
                         tv = tmp / f"pc_{pk}_v.mp4"
                         ta = tmp / f"pc_{pk}_a.wav"
-                        editor.cut_piece(base_v, base_a, in_s, out_s, ref_fps, cq, encoder, rcfg, tv, ta)
+                        editor.cut_piece(base_v, base_a, in_s, out_s, ref_fps, cq, encoder, rcfg, tv, ta, cancel_event=cancel)
+                        media.check_cancel(cancel)
                         os.replace(tv, pv)
                         os.replace(ta, pa)
                     n0 = int(round(in_s * ref_fps))
@@ -1110,8 +1324,7 @@ class Worker:
                     raise media.MediaError(f"Файл сцены #{sid} не найден в видео")
                 if not source_ok(f):
                     raise media.MediaError(f"Исходник «{f['name']}» недоступен или изменился · нельзя добавить сцену")
-                if self.cancel_event.is_set():
-                    raise media.Cancelled()
+                media.check_cancel(cancel)
                 step_no += 1
                 db.execute(
                     "UPDATE batches SET stage='render', stage_detail=?, progress=? WHERE id=?",
@@ -1171,18 +1384,25 @@ class Worker:
                 clips_meta.append(m)
                 final_t += it["dur"]
 
+            media.check_cancel(cancel)
+            if not db.query_one("SELECT id FROM batches WHERE id=?", (batch_id,)):
+                raise media.Cancelled()
             db.execute("UPDATE batches SET stage='concat', stage_detail='Склейка звука', progress=76 WHERE id=?", (batch_id,))
             mix_wav = tmp / "mix.wav"
-            media.concat_audio(a_items, mix_wav, tmp / "a.txt")
-            if self.cancel_event.is_set():
-                raise media.Cancelled()
+            media.concat_audio(a_items, mix_wav, tmp / "a.txt", cancel_event=cancel)
+            media.check_cancel(cancel)
             db.execute("UPDATE batches SET stage='loudnorm', stage_detail='Нормализация громкости', progress=84 WHERE id=?", (batch_id,))
-            ln = media.measure_loudnorm(mix_wav, norm_i)
-            if self.cancel_event.is_set():
-                raise media.Cancelled()
+            ln = media.measure_loudnorm(mix_wav, norm_i, cancel_event=cancel)
+            media.check_cancel(cancel)
             db.execute("UPDATE batches SET stage='finalize', stage_detail='Финальная сборка', progress=92 WHERE id=?", (batch_id,))
             tmp_final = out_dir / "final.tmp.mp4"
-            media.assemble_final(v_items, mix_wav, tmp_final, tmp / "v.txt", ln, norm_i, audio_bitrate=audio_bitrate)
+            media.assemble_final(
+                v_items, mix_wav, tmp_final, tmp / "v.txt", ln, norm_i,
+                audio_bitrate=audio_bitrate, cancel_event=cancel,
+            )
+            media.check_cancel(cancel)
+            if not db.query_one("SELECT id FROM batches WHERE id=?", (batch_id,)):
+                raise media.Cancelled()
 
             prev_final = out_dir / "final.prev.mp4"
             had_prev = False
@@ -1236,6 +1456,8 @@ class Worker:
                 pass
             editor.prune_clips(batch_id, [c["clip_key"] for c in clips_meta if c.get("clip_key")])
             editor.clear_derived(batch_id)
+            if not db.query_one("SELECT id FROM batches WHERE id=?", (batch_id,)):
+                raise media.Cancelled()
 
             with db.tx() as c:
                 for cl in clips:
@@ -1261,19 +1483,21 @@ class Worker:
                     tmp_final.unlink(missing_ok=True)
             except Exception:
                 pass
-            restore()
-            db.log_event(batch_id, "Пересборка из редактора отменена", "warn")
-            notify.notify("render_cancelled", name=b["name"] or "-")
+            if db.query_one("SELECT id FROM batches WHERE id=?", (batch_id,)):
+                restore()
+                db.log_event(batch_id, "Пересборка из редактора отменена", "warn")
+                notify.notify("render_cancelled", name=b["name"] or "-")
         except Exception as e:
             try:
                 if tmp_final is not None:
                     tmp_final.unlink(missing_ok=True)
             except Exception:
                 pass
-            restore(str(e))
-            db.log_event(batch_id, f"Ошибка пересборки из редактора: {e}", "error")
-            notify.notify("render_error", name=b["name"] or "-", err=str(e)[:120])
-            traceback.print_exc()
+            if db.query_one("SELECT id FROM batches WHERE id=?", (batch_id,)):
+                restore(str(e))
+                db.log_event(batch_id, f"Ошибка пересборки из редактора: {e}", "error")
+                notify.notify("render_error", name=b["name"] or "-", err=str(e)[:120])
+                traceback.print_exc()
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 

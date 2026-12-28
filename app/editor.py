@@ -92,8 +92,9 @@ def make_piece_sig(base_key, in_s, out_s, fps, cq, encoder, rcfg) -> str:
     return "p" + hashlib.sha1(json.dumps(payload, sort_keys=True).encode("utf-8")).hexdigest()[:15]
 
 
-def cut_piece(base_v, base_a, in_s, out_s, fps, cq, encoder, rcfg, out_v, out_a) -> float:
+def cut_piece(base_v, base_a, in_s, out_s, fps, cq, encoder, rcfg, out_v, out_a, cancel_event=None) -> float:
     """Вырезает кусок из кэшированного клипа: видео перекодируется тем же кодировщиком, звук режется по сэмплам."""
+    media.check_cancel(cancel_event)
     ffmpeg = media.require_tool("ffmpeg")
     n0 = max(0, int(round(float(in_s) * fps)))
     n1 = max(n0 + 1, int(round(float(out_s) * fps)))
@@ -105,11 +106,14 @@ def cut_piece(base_v, base_a, in_s, out_s, fps, cq, encoder, rcfg, out_v, out_a)
         [ffmpeg, "-hide_banner", "-loglevel", "error", "-nostats", "-y", "-ss", f"{ss:.6f}", "-i", str(base_v),
          "-frames:v", str(n), "-an", *enc, str(out_v)],
         timeout=7200,
+        cancel_event=cancel_event,
     )
+    media.check_cancel(cancel_event)
     media.run(
         [ffmpeg, "-hide_banner", "-loglevel", "error", "-nostats", "-y", "-ss", f"{ss:.6f}", "-t", f"{dur:.6f}",
          "-i", str(base_a), "-c:a", "pcm_f32le", "-ar", "48000", str(out_a)],
         timeout=3600,
+        cancel_event=cancel_event,
     )
     if not out_v.exists() or not out_a.exists():
         raise media.MediaError("Не удалось нарезать кусок клипа")

@@ -2,6 +2,7 @@ import json
 import os
 import re
 import shutil
+import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -13,6 +14,8 @@ from . import cleanup, db, dialogs, editor, logs, notify, paths, pipeline, ratin
 from .batches import read_output_meta, refresh_batch_status
 from .media import find_tool
 from .worker import worker
+
+_ops_lock = threading.RLock()
 
 
 def fmt_bytes(n) -> str:
@@ -53,6 +56,12 @@ def get_file(batch_id: int, file_id: int) -> dict:
 
 def enqueue_select(batch_id: int, resegment: bool = False, reset_user: bool = False,
                    reapply_ratings: bool = False):
+    with _ops_lock:
+        _enqueue_select(batch_id, resegment, reset_user, reapply_ratings)
+
+
+def _enqueue_select(batch_id: int, resegment: bool = False, reset_user: bool = False,
+                    reapply_ratings: bool = False):
     with db.tx() as c:
         row = c.execute("SELECT status, pending_task FROM batches WHERE id=?", (batch_id,)).fetchone()
         if not row or row["status"] == "archived":
@@ -313,14 +322,22 @@ def patch_batch(batch_id: int, payload: dict = Body(...)):
 
 @app.delete("/api/batches/{batch_id}")
 def delete_batch(batch_id: int):
-    b = get_batch(batch_id)
-    if b["status"] in ("analyzing", "rendering"):
-        raise HTTPException(400, "Сначала дождитесь завершения анализа или сборки")
-    files = db.query("SELECT id FROM files WHERE batch_id=?", (batch_id,))
-    db.execute("DELETE FROM batches WHERE id=?", (batch_id,))
-    db.execute("DELETE FROM events WHERE batch_id=?", (batch_id,))
-    for f in files:
-        shutil.rmtree(paths.WORK_DIR / str(f["id"]), ignore_errors=True)
+    with _ops_lock:
+        b = get_batch(batch_id)
+        worker.cancel_scope(batch_id=batch_id)
+        files = db.query("SELECT id FROM files WHERE batch_id=?", (batch_id,))
+        db.execute("DELETE FROM batches WHERE id=?", (batch_id,))
+        db.execute("DELETE FROM events WHERE batch_id=?", (batch_id,))
+        for f in files:
+            shutil.rmtree(paths.WORK_DIR / str(f["id"]), ignore_errors=True)
+        shutil.rmtree(editor.clips_dir(batch_id), ignore_errors=True)
+        editor.clear_derived(batch_id)
+        try:
+            for pat in (f"render_{batch_id}_*", f"edit_{batch_id}_*"):
+                for d in paths.TMP_DIR.glob(pat):
+                    shutil.rmtree(d, ignore_errors=True)
+        except Exception:
+            pass
     return {"ok": True}
 
 
@@ -329,6 +346,11 @@ def delete_batch(batch_id: int):
 
 @app.post("/api/batches/{batch_id}/files")
 def add_files(batch_id: int, payload: dict = Body(...)):
+    with _ops_lock:
+        return _add_files(batch_id, payload)
+
+
+def _add_files(batch_id: int, payload: dict):
     b = get_batch(batch_id)
     if b["status"] == "archived":
         raise HTTPException(400, "Видео в архиве: исходники удалены")
@@ -413,24 +435,29 @@ def reorder_files(batch_id: int, payload: dict = Body(...)):
 
 @app.delete("/api/batches/{batch_id}/files/{file_id}")
 def delete_file(batch_id: int, file_id: int):
-    b = get_batch(batch_id)
-    f = get_file(batch_id, file_id)
-    if b["status"] in ("rendering", "archived"):
-        raise HTTPException(400, "Нельзя удалять файлы во время сборки или в архиве")
-    if b["status"] in ("done", "uploaded"):
-        raise HTTPException(400, "Итог уже собран · дособерите видео или удалите его из истории")
-    if f["status"] == "analyzing":
-        raise HTTPException(400, "Файл сейчас анализируется")
-    db.execute("DELETE FROM files WHERE id=?", (file_id,))
-    shutil.rmtree(paths.WORK_DIR / str(file_id), ignore_errors=True)
-    db.execute("UPDATE batches SET updated_at=? WHERE id=?", (db.now(), batch_id))
-    refresh_batch_status(batch_id)
-    db.log_event(batch_id, f"Файл убран из партии: {f['name']}")
+    with _ops_lock:
+        b = get_batch(batch_id)
+        f = get_file(batch_id, file_id)
+        if b["status"] in ("rendering", "archived"):
+            raise HTTPException(400, "Нельзя удалять файлы во время сборки или в архиве")
+        if b["status"] in ("done", "uploaded"):
+            raise HTTPException(400, "Итог уже собран · дособерите видео или удалите его из истории")
+        worker.cancel_scope(file_id=file_id)
+        db.execute("DELETE FROM files WHERE id=?", (file_id,))
+        shutil.rmtree(paths.WORK_DIR / str(file_id), ignore_errors=True)
+        db.execute("UPDATE batches SET updated_at=? WHERE id=?", (db.now(), batch_id))
+        refresh_batch_status(batch_id)
+        db.log_event(batch_id, f"Файл убран из партии: {f['name']}")
     return build_batch_state(batch_id)
 
 
 @app.post("/api/batches/{batch_id}/files/{file_id}/retry")
 def retry_file(batch_id: int, file_id: int):
+    with _ops_lock:
+        return _retry_file(batch_id, file_id)
+
+
+def _retry_file(batch_id: int, file_id: int):
     b = get_batch(batch_id)
     f = get_file(batch_id, file_id)
     if b["status"] == "archived":
@@ -500,6 +527,11 @@ def batch_all(batch_id: int, payload: dict = Body(default={})):
 
 @app.post("/api/batches/{batch_id}/rate")
 def batch_rate(batch_id: int, payload: dict = Body(default={})):
+    with _ops_lock:
+        return _batch_rate(batch_id, payload)
+
+
+def _batch_rate(batch_id: int, payload: dict):
     b = get_batch(batch_id)
     if b["status"] in ("rendering", "archived"):
         raise HTTPException(400, "Недоступно в этом статусе видео")
@@ -528,26 +560,70 @@ def batch_rate(batch_id: int, payload: dict = Body(default={})):
 
 @app.post("/api/batches/{batch_id}/render")
 def start_render(batch_id: int):
-    get_batch(batch_id)
-    state = build_batch_state(batch_id)
-    if not state["can_render"]:
-        raise HTTPException(400, state["render_block_reason"] or "Сборка сейчас невозможна")
-    worker.cancel_event.clear()
-    db.execute(
-        "UPDATE batches SET status='rendering', stage='', stage_detail='', progress=0, error=NULL, updated_at=? WHERE id=?",
-        (db.now(), batch_id),
-    )
-    worker.enqueue("render", batch_id=batch_id)
-    db.log_event(batch_id, "Запущена сборка итога")
+    with _ops_lock:
+        get_batch(batch_id)
+        state = build_batch_state(batch_id)
+        if not state["can_render"]:
+            raise HTTPException(400, state["render_block_reason"] or "Сборка сейчас невозможна")
+        db.execute(
+            "UPDATE batches SET status='rendering', stage='', stage_detail='', progress=0, error=NULL, updated_at=? WHERE id=?",
+            (db.now(), batch_id),
+        )
+        worker.enqueue("render", batch_id=batch_id)
+        db.log_event(batch_id, "Запущена сборка итога")
     return build_batch_state(batch_id)
 
 
 @app.post("/api/batches/{batch_id}/cancel")
 def cancel_render(batch_id: int):
-    b = get_batch(batch_id)
-    if b["status"] != "rendering":
-        raise HTTPException(400, "Сборка сейчас не идёт")
-    worker.cancel_event.set()
+    with _ops_lock:
+        b = get_batch(batch_id)
+        kinds = worker.active_kinds(batch_id)
+        has_files = bool(
+            db.query_one("SELECT 1 FROM files WHERE batch_id=? AND status IN ('pending','analyzing')", (batch_id,))
+        )
+        active = b["status"] == "rendering" or bool(kinds) or has_files or (
+            b["stage"] == "select" and b["status"] != "archived"
+        )
+        if not active or b["status"] == "archived":
+            raise HTTPException(400, "Сейчас нечего отменять")
+        worker.cancel_scope(batch_id=batch_id)
+        if b["status"] == "rendering":
+            return build_batch_state(batch_id)
+        rate_files = bool(
+            db.query_one(
+                "SELECT 1 FROM files WHERE batch_id=? AND status='analyzing' AND stage='rate'",
+                (batch_id,),
+            )
+        )
+        rated_only = rate_files and "analyze" not in kinds and kinds <= {"rate", "select"}
+        if rated_only:
+            db.execute(
+                "UPDATE files SET status='ready', stage='', stage_detail='', progress=100 "
+                "WHERE batch_id=? AND status='analyzing' AND stage='rate'",
+                (batch_id,),
+            )
+            db.log_event(batch_id, "Оценка сцен отменена", "warn")
+        else:
+            db.execute(
+                "UPDATE files SET status='cancelled', stage='', stage_detail='', progress=0, error=NULL, rating_error=NULL "
+                "WHERE batch_id=? AND status IN ('pending','analyzing')",
+                (batch_id,),
+            )
+            db.execute(
+                "DELETE FROM scenes WHERE file_id IN (SELECT id FROM files WHERE batch_id=? AND status='cancelled')",
+                (batch_id,),
+            )
+            if has_files or "analyze" in kinds:
+                db.log_event(batch_id, "Анализ отменён", "warn")
+            else:
+                db.log_event(batch_id, "Подбор сцен отменён", "warn")
+        db.execute(
+            "UPDATE batches SET stage='', stage_detail='', progress=0, pending_task='', updated_at=? "
+            "WHERE id=? AND status<>'rendering'",
+            (db.now(), batch_id),
+        )
+        refresh_batch_status(batch_id)
     return build_batch_state(batch_id)
 
 
@@ -712,6 +788,11 @@ def editor_get(batch_id: int):
 
 @app.post("/api/batches/{batch_id}/editor/render")
 def editor_start_render(batch_id: int, payload: dict = Body(default={})):
+    with _ops_lock:
+        return _editor_start_render(batch_id, payload)
+
+
+def _editor_start_render(batch_id: int, payload: dict):
     b = get_batch(batch_id)
     out_dir = Path(b["output_dir"]) if b.get("output_dir") else None
     if not out_dir or not (out_dir / "final.mp4").exists() or not (out_dir / "scenes.json").exists():
@@ -746,7 +827,6 @@ def editor_start_render(batch_id: int, payload: dict = Body(default={})):
     if not segs and not adds:
         raise HTTPException(400, "Не осталось ни одного куска итога")
     prev = {"status": b["status"], "uploaded_at": b.get("uploaded_at"), "upload_url": b.get("upload_url")}
-    worker.cancel_event.clear()
     db.execute(
         "UPDATE batches SET status='rendering', stage='', stage_detail='', progress=0, error=NULL, updated_at=? WHERE id=?",
         (db.now(), batch_id),

@@ -103,13 +103,13 @@ const I18N = {
     'new.title': 'Новое видео', 'new.name': 'Название', 'new.ph': 'Можно пустым: возьмём имя первого файла', 'new.create': 'Создать',
     'del.title': 'Убрать видео из истории?', 'del.text': 'Запись исчезнет из приложения. Исходники на диске и готовый файл останутся.', 'del.yes': 'Убрать',
     'status.draft': 'Черновик', 'status.analyzing': 'Анализ', 'status.review': 'Ревью сцен', 'status.rendering': 'Сборка', 'status.done': 'Итог готов', 'status.uploaded': 'Опубликовано', 'status.archived': 'Архив',
-    'fstatus.pending': 'В очереди', 'fstatus.analyzing': 'Анализ', 'fstatus.ready': 'Готов', 'fstatus.error': 'Ошибка',
+    'fstatus.pending': 'В очереди', 'fstatus.analyzing': 'Анализ', 'fstatus.ready': 'Готов', 'fstatus.error': 'Ошибка', 'fstatus.cancelled': 'Отменён',
     'stage.probe': 'Определение параметров', 'stage.audio': 'Извлечение звука', 'stage.transcribe': 'Распознавание речи', 'stage.vad': 'Поиск речи', 'stage.scenes': 'Нарезка на сцены', 'stage.rate': 'Оценка сцен',
     'stage.render': 'Рендер клипов', 'stage.concat': 'Склейка звука', 'stage.loudnorm': 'Нормализация громкости', 'stage.finalize': 'Финальная сборка', 'stage.select': 'Подбор сцен',
     'batch.back': 'Видео', 'batch.namePh': 'Название видео',
     'files.title': 'Файлы', 'files.add': 'Добавить файлы', 'files.empty': 'Перетащите видео в окно или нажмите «Добавить файлы»', 'files.rm': 'Убрать из видео',
     'files.reanalyze': 'Пересчитать анализ', 'files.mode3': '3 дорожки', 'files.modeN': '{n} дорожк.', 'files.mode1': '1 дорожка',
-    'files.up': 'Выше', 'files.down': 'Ниже', 'files.drag': 'Изменить порядок',
+    'files.up': 'Выше', 'files.down': 'Ниже', 'files.drag': 'Изменить порядок', 'files.cancelled': 'Анализ отменён · можно запустить заново',
     'set.title': 'Параметры сборки', 'set.saved': 'Сохранено', 'set.saving': 'Сохранение…',
     'set.target': 'Итоговый хронометраж', 'set.min': 'мин', 'set.srcRuntime': 'Исходный хронометраж', 'set.tmode.manual': 'Вручную', 'set.tmode.auto': 'Авто', 'set.autoInfo': 'Авто: {min} мин', 'set.autoThreshold': 'порог {v}',
     'sum.source': 'Исходники', 'sum.selected': 'Выбрано / цель', 'sum.clips': 'Клипов', 'sum.clipsSub': 'после склейки соседних', 'sum.preset': 'Качество', 'sum.videos': '{n} видео',
@@ -122,7 +122,7 @@ const I18N = {
     'sc.noKey': 'Ключ нейросети не задан: оценки недоступны', 'sc.noKeyHint': 'Укажите ключ в настройках и нажмите «Оценить сцены»',
     'sc.count': 'сцен: {n}', 'sc.selected': 'Выбрано', 'sc.of': 'из', 'sc.clips': 'клипов: {n}',
     'col.time': 'Время', 'col.dur': 'Длит.', 'col.score': 'Оценка', 'col.type': 'Тип', 'col.what': 'Что происходит',
-    'act.render': 'Собрать итог', 'act.rebuild': 'Пересобрать итог', 'fab.clips': 'Клипов', 'fab.minutes': 'Хронометраж', 'fab.quality': 'Качество', 'fab.estimate': 'Размер и время', 'fab.rendering': 'Сборка…', 'act.hint': '{clips} клипов · {min} мин · {preset}', 'act.cancel': 'Отменить сборку',
+    'act.render': 'Собрать итог', 'act.rebuild': 'Пересобрать итог', 'fab.clips': 'Клипов', 'fab.minutes': 'Хронометраж', 'fab.quality': 'Качество', 'fab.estimate': 'Размер и время', 'fab.rendering': 'Сборка…', 'act.hint': '{clips} клипов · {min} мин · {preset}', 'act.cancel': 'Отменить сборку', 'act.cancelAnalysis': 'Отменить анализ',
     'reason.rendering': 'Идёт сборка', 'reason.archived': 'Исходники удалены в архив', 'reason.selecting': 'Идёт подбор сцен', 'reason.noFiles': 'Сначала добавьте файлы', 'reason.analyzing': 'Идёт анализ файлов', 'reason.noReady': 'Нет готовых файлов', 'reason.noScenes': 'Не выбрано ни одной сцены',
     'res.openFolder': 'Открыть папку', 'res.uploadedBtn': 'Отметить как опубликованное', 'res.uploadedAt': 'Опубликовано · {when}', 'res.link': 'ссылка', 'res.toEditor': 'Перейти в редактор',
     'res.stale': 'Сцены изменились после сборки, пересоберите итог', 'res.cleanup': 'Удалить исходники в корзину…',
@@ -139,7 +139,7 @@ const I18N = {
     'cache.size': 'Занято: {size}', 'cache.clear': 'Очистить кэш', 'cache.clearTitle': 'Очистить кэш сборки?', 'cache.clearText': 'Будут удалены клипы итогов, миниатюры, волны и временные файлы. Редактор сможет пересобрать итог из исходников, если они ещё на месте.', 'cache.cleared': 'Кэш очищен', 'cache.empty': 'Кэш пуст',
     'toast.copied': 'Скопировано', 'toast.skipped': 'Пропущено: {list}', 'toast.uploaded': 'Отмечено как опубликованное', 'toast.cleaned': 'Исходники перемещены в корзину', 'toast.rating': 'Оценка сцен запущена',
     'skip.notFound': 'файл не найден', 'skip.dupe': 'уже в видео', 'skip.badPath': 'некорректный путь',
-    'notif.analysisDone': 'Анализ завершён: {name}', 'notif.analysisError': 'Ошибка анализа: {name}', 'notif.ratingDone': 'Оценка сцен завершена: {name}',
+    'notif.analysisDone': 'Анализ завершён: {name}', 'notif.analysisError': 'Ошибка анализа: {name}', 'notif.ratingDone': 'Оценка сцен завершена: {name}', 'notif.analysisCancelled': 'Анализ отменён: {name}',
     'notif.renderDone': 'Итог собран: {name} · {min} мин, {size}', 'notif.renderError': 'Ошибка сборки', 'notif.renderCancelled': 'Сборка отменена',
     'set2.title': 'Настройки', 'ds.title': 'Нейросеть: оценка сцен',
     'ds.provider': 'Провайдер', 'ds.baseUrl': 'Адрес API (base URL)', 'ds.key': 'API-ключ', 'ds.keySet': 'ключ сохранён; оставьте пустым, чтобы не менять', 'ds.keyEmpty': 'вставьте API-ключ',
@@ -208,6 +208,8 @@ const I18N = {
     'tip.scNone': 'Снять все галочки со сцен.',
     'tip.scRate': 'Попросить нейросеть заново оценить сцены файла.',
     'tip.reanalyze': 'Пересчитать анализ: границы сцен, признаки и оценки по новым настройкам, без повторного распознавания речи.',
+    'tip.cancelAnalysis': 'Остановить анализ, распознавание речи или оценку сцен. Запустить снова можно кнопкой «Повторить».',
+    'tip.cancelRender': 'Остановить сборку итога. Уже готовый final.mp4 не изменится.',
     'tip.fileUp': 'Передвинуть файл выше. Порядок файлов определяет порядок сцен в итоге.',
     'tip.fileDown': 'Передвинуть файл ниже. Порядок файлов определяет порядок сцен в итоге.',
     'tip.fileDrag': 'Перетащите, чтобы изменить порядок файлов. Порядок файлов определяет порядок сцен в итоге.',
@@ -273,13 +275,13 @@ const I18N = {
     'new.title': 'New video', 'new.name': 'Name', 'new.ph': 'Optional: will use the first file name', 'new.create': 'Create',
     'del.title': 'Remove video from history?', 'del.text': 'The entry disappears from the app. Source files and the result file stay on disk.', 'del.yes': 'Remove',
     'status.draft': 'Draft', 'status.analyzing': 'Analyzing', 'status.review': 'Review', 'status.rendering': 'Rendering', 'status.done': 'Done', 'status.uploaded': 'Published', 'status.archived': 'Archived',
-    'fstatus.pending': 'Queued', 'fstatus.analyzing': 'Analyzing', 'fstatus.ready': 'Ready', 'fstatus.error': 'Error',
+    'fstatus.pending': 'Queued', 'fstatus.analyzing': 'Analyzing', 'fstatus.ready': 'Ready', 'fstatus.error': 'Error', 'fstatus.cancelled': 'Cancelled',
     'stage.probe': 'Reading media info', 'stage.audio': 'Extracting audio', 'stage.transcribe': 'Transcribing', 'stage.vad': 'Detecting speech', 'stage.scenes': 'Building scenes', 'stage.rate': 'Rating scenes',
     'stage.render': 'Rendering clips', 'stage.concat': 'Joining audio', 'stage.loudnorm': 'Normalizing loudness', 'stage.finalize': 'Final mux', 'stage.select': 'Selecting scenes',
     'batch.back': 'Videos', 'batch.namePh': 'Video name',
     'files.title': 'Files', 'files.add': 'Add files', 'files.empty': 'Drop videos into the window or click “Add files”', 'files.rm': 'Remove from video',
     'files.reanalyze': 'Re-run analysis', 'files.mode3': '3 tracks', 'files.modeN': '{n} tracks', 'files.mode1': '1 track',
-    'files.up': 'Move up', 'files.down': 'Move down', 'files.drag': 'Reorder',
+    'files.up': 'Move up', 'files.down': 'Move down', 'files.drag': 'Reorder', 'files.cancelled': 'Analysis cancelled · you can restart it',
     'set.title': 'Assembly settings', 'set.saved': 'Saved', 'set.saving': 'Saving…',
     'set.target': 'Final runtime', 'set.min': 'min', 'set.srcRuntime': 'Source runtime', 'set.tmode.manual': 'Manual', 'set.tmode.auto': 'Auto', 'set.autoInfo': 'Auto: {min} min', 'set.autoThreshold': 'threshold {v}',
     'sum.source': 'Sources', 'sum.selected': 'Selected / target', 'sum.clips': 'Clips', 'sum.clipsSub': 'after merging adjacent', 'sum.preset': 'Quality', 'sum.videos': '{n} video(s)',
@@ -292,7 +294,7 @@ const I18N = {
     'sc.noKey': 'Model API key is not set: ratings unavailable', 'sc.noKeyHint': 'Set the key in Settings, then click “Rate scenes”',
     'sc.count': 'scenes: {n}', 'sc.selected': 'Selected', 'sc.of': 'of', 'sc.clips': 'clips: {n}',
     'col.time': 'Time', 'col.dur': 'Length', 'col.score': 'Score', 'col.type': 'Type', 'col.what': 'Scene',
-    'act.render': 'Assemble', 'act.rebuild': 'Rebuild', 'fab.clips': 'Clips', 'fab.minutes': 'Runtime', 'fab.quality': 'Quality', 'fab.estimate': 'Size and time', 'fab.rendering': 'Rendering…', 'act.hint': '{clips} clips · {min} min · {preset}', 'act.cancel': 'Cancel render',
+    'act.render': 'Assemble', 'act.rebuild': 'Rebuild', 'fab.clips': 'Clips', 'fab.minutes': 'Runtime', 'fab.quality': 'Quality', 'fab.estimate': 'Size and time', 'fab.rendering': 'Rendering…', 'act.hint': '{clips} clips · {min} min · {preset}', 'act.cancel': 'Cancel render', 'act.cancelAnalysis': 'Cancel analysis',
     'reason.rendering': 'Rendering in progress', 'reason.archived': 'Sources were moved to archive', 'reason.selecting': 'Selecting scenes in progress', 'reason.noFiles': 'Add files first', 'reason.analyzing': 'Analysis in progress', 'reason.noReady': 'No analyzed files', 'reason.noScenes': 'No scenes selected',
     'res.openFolder': 'Open folder', 'res.uploadedBtn': 'Mark as published', 'res.uploadedAt': 'Published · {when}', 'res.link': 'link', 'res.toEditor': 'Open in editor',
     'res.stale': 'Scenes changed since the last build, rebuild the result', 'res.cleanup': 'Delete sources to Recycle Bin…',
@@ -309,7 +311,7 @@ const I18N = {
     'cache.size': 'Used: {size}', 'cache.clear': 'Clear cache', 'cache.clearTitle': 'Clear the render cache?', 'cache.clearText': 'Result clips, thumbnails, waveforms and temporary files will be deleted. The editor can rebuild a result from sources if they are still there.', 'cache.cleared': 'Cache cleared', 'cache.empty': 'Cache is empty',
     'toast.copied': 'Copied', 'toast.skipped': 'Skipped: {list}', 'toast.uploaded': 'Marked as published', 'toast.cleaned': 'Sources moved to Recycle Bin', 'toast.rating': 'Rating started',
     'skip.notFound': 'file not found', 'skip.dupe': 'already in video', 'skip.badPath': 'invalid path',
-    'notif.analysisDone': 'Analysis done: {name}', 'notif.analysisError': 'Analysis failed: {name}', 'notif.ratingDone': 'Scene rating done: {name}',
+    'notif.analysisDone': 'Analysis done: {name}', 'notif.analysisError': 'Analysis failed: {name}', 'notif.ratingDone': 'Scene rating done: {name}', 'notif.analysisCancelled': 'Analysis cancelled: {name}',
     'notif.renderDone': 'Result ready: {name} · {min} min, {size}', 'notif.renderError': 'Render failed', 'notif.renderCancelled': 'Render cancelled',
     'set2.title': 'Settings', 'ds.title': 'AI: scene rating',
     'ds.provider': 'Provider', 'ds.baseUrl': 'API base URL', 'ds.key': 'API key', 'ds.keySet': 'key saved; leave empty to keep it', 'ds.keyEmpty': 'paste your API key',
@@ -378,6 +380,8 @@ const I18N = {
     'tip.scNone': 'Uncheck all scenes.',
     'tip.scRate': 'Ask the model to rate the file scenes again.',
     'tip.reanalyze': 'Re-run analysis: scene boundaries, features and scores with current settings, without transcribing again.',
+    'tip.cancelAnalysis': 'Stop analysis, speech recognition or scene rating. Restart later with Retry.',
+    'tip.cancelRender': 'Stop assembling the result. The existing final.mp4 stays intact.',
     'tip.fileUp': 'Move the file up. File order determines the scene order in the result.',
     'tip.fileDown': 'Move the file down. File order determines the scene order in the result.',
     'tip.fileDrag': 'Drag to reorder files. File order determines the scene order in the result.',
@@ -455,7 +459,7 @@ function displayType(v) {
 }
 const PRESETS = ['quality', 'balance', 'size'];
 const BATCH_STATUS = { draft: 'muted', analyzing: 'blue', review: 'amber', rendering: 'blue', done: 'green', uploaded: 'green', archived: 'muted' };
-const FILE_STATUS = { pending: 'muted', analyzing: 'blue', ready: 'green', error: 'red' };
+const FILE_STATUS = { pending: 'muted', analyzing: 'blue', ready: 'green', error: 'red', cancelled: 'muted' };
 
 // ---------- format ----------
 
@@ -1349,6 +1353,8 @@ function notifyTransitions(prev, d) {
       else toast(t('notif.analysisDone', { name: f.name }), 'ok');
     } else if (old.status !== 'error' && f.status === 'error') {
       toast(t('notif.analysisError', { name: f.name }), 'error');
+    } else if ((old.status === 'analyzing' || old.status === 'pending') && f.status === 'cancelled') {
+      toast(t('notif.analysisCancelled', { name: f.name }), 'warn');
     }
   }
   const pb = prev.batch, nb = d.batch;
@@ -1426,10 +1432,21 @@ function applyBatchState(data, force) {
   if (b.error && b.status !== 'rendering') banners.push(`<div class="note err">${ic('alert')}<span>${esc(b.error)}</span></div>`);
   if (b.status !== 'rendering' && b.stage === 'select') {
     const pct = Math.max(0, Math.min(100, Math.round(b.progress || 0)));
-    banners.push(`<div class="note info sel-busy">${ic('rotateCw')}<div class="flex1"><div class="sel-busy-row"><span>${esc(t('stage.select'))}${LANG === 'ru' && b.stage_detail ? ' · ' + esc(b.stage_detail) : ''}</span><b>${pct}%</b></div><div class="bar big"><div class="fill" style="transform:scaleX(${pct / 100})"></div></div></div></div>`);
+    banners.push(`<div class="note info sel-busy">${ic('rotateCw')}<div class="flex1"><div class="sel-busy-row"><span>${esc(t('stage.select'))}${LANG === 'ru' && b.stage_detail ? ' · ' + esc(b.stage_detail) : ''}</span><b>${pct}%</b></div><div class="bar big"><div class="fill" style="transform:scaleX(${pct / 100})"></div></div></div><button class="btn ghost sm" data-cancel-analysis data-tip="${esc(t('tip.cancelAnalysis'))}">${t('act.cancelAnalysis')}</button></div>`);
+  } else if (b.status === 'analyzing') {
+    const active = data.files.filter((f) => f.status === 'analyzing' || f.status === 'pending');
+    const cur = active.find((f) => f.status === 'analyzing') || active[0];
+    const pct = data.files.length
+      ? Math.round(active.reduce((a, f) => a + (f.status === 'analyzing' ? (f.progress || 0) : 0), 0) / data.files.length)
+      : 0;
+    const stageTxt = cur && cur.stage ? (t('stage.' + cur.stage) === 'stage.' + cur.stage ? cur.stage : t('stage.' + cur.stage)) : t('stage.probe');
+    banners.push(`<div class="note info sel-busy">${ic('rotateCw')}<div class="flex1"><div class="sel-busy-row"><span>${esc(stageTxt)}${LANG === 'ru' && cur && cur.stage_detail ? ' · ' + esc(cur.stage_detail) : ''}</span><b>${pct}%</b></div><div class="bar big"><div class="fill" style="transform:scaleX(${pct / 100})"></div></div></div><button class="btn ghost sm" data-cancel-analysis data-tip="${esc(t('tip.cancelAnalysis'))}">${t('act.cancelAnalysis')}</button></div>`);
   }
   const bannersEl = $('#b-banners');
-  if (bannersEl) bannersEl.innerHTML = banners.join('');
+  if (bannersEl) {
+    bannersEl.innerHTML = banners.join('');
+    $$('[data-cancel-analysis]', bannersEl).forEach((btn) => { btn.onclick = cancelBatchWork; });
+  }
 
   const labels = gainLabels();
   const firstLabel = $('.gain .g-label');
@@ -1536,7 +1553,7 @@ function renderFiles(d) {
   el.innerHTML = d.files.map((f, idx) => {
     const color = FILE_STATUS[f.status] || 'muted';
     const modeLabel = f.mode === 'full3' ? t('files.mode3') : f.mode === 'simple' ? (f.audio_tracks > 1 ? t('files.modeN', { n: f.audio_tracks }) : t('files.mode1')) : '';
-    const removable = ['draft', 'review', 'analyzing'].includes(d.batch.status) && f.status !== 'analyzing';
+    const removable = ['draft', 'review', 'analyzing'].includes(d.batch.status);
     const meta = [];
     if (f.duration) meta.push(fmtDur(f.duration));
     if (f.size) meta.push(fmtSize(f.size));
@@ -1549,6 +1566,8 @@ function renderFiles(d) {
         <span class="stage">${esc(t('stage.' + f.stage) === 'stage.' + f.stage ? f.stage : t('stage.' + f.stage))} · ${Math.round(f.progress || 0)}%</span></div>`;
     } else if (f.status === 'error') {
       status = `<div class="f-error">${ic('alert', 14)}<span class="flex1">${esc(f.error || '')}</span><button class="btn sm" data-retry="${f.id}">${t('common.retry')}</button></div>`;
+    } else if (f.status === 'cancelled') {
+      status = `<div class="f-error" style="color:var(--muted)">${ic('x', 14)}<span class="flex1">${esc(t('files.cancelled'))}</span><button class="btn sm" data-retry="${f.id}">${t('common.retry')}</button></div>`;
     }
     const reorder = orderable
       ? `<span class="file-grip" draggable="true" role="button" aria-label="${esc(t('files.drag'))}" data-tip="${esc(t('tip.fileDrag'))}">${ic('grip', 15)}</span>`
@@ -1737,6 +1756,7 @@ function renderFab(d) {
   if (!wrap || !btn || !pop) return;
   const b = d.batch;
   const rendering = b.status === 'rendering';
+  const analyzing = b.status === 'analyzing' || (b.status !== 'rendering' && b.stage === 'select');
   const hasOutput = !!d.output;
   const reason = blockReason(d);
   const presetKey = 'set.p.' + b.quality_preset;
@@ -1746,7 +1766,7 @@ function renderFab(d) {
     popHtml = `<div class="fab-pop-title"><span>${esc(stageLabel)}</span><span class="pct">${Math.round(b.progress || 0)}%</span></div>
       <div class="bar big"><div class="fill" style="transform:scaleX(${(b.progress || 0) / 100})"></div></div>
       <div class="fab-pop-row"><span class="muted sm" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${LANG === 'ru' ? esc(b.stage_detail || '') : ''}</span></div>
-      <button class="btn ghost sm fab-cancel" id="fab-cancel">${t('act.cancel')}</button>`;
+      <button class="btn ghost sm fab-cancel" id="fab-cancel" data-tip="${esc(t('tip.cancelRender'))}">${t('act.cancel')}</button>`;
   } else {
     const presetName = t(presetKey);
     const cq = (APP && APP.quality_presets && APP.quality_presets[b.quality_preset]) ? APP.quality_presets[b.quality_preset].cq : '';
@@ -1756,7 +1776,8 @@ function renderFab(d) {
       <div class="fab-pop-row"><span class="muted">${t('fab.minutes')}</span><b>${fmtMin(d.totals.selected_seconds)} / ${d.totals.target_minutes} ${t('set.min')}</b></div>
       <div class="fab-pop-row"><span class="muted">${t('fab.quality')}</span><b>${esc(presetName)}${cq !== '' ? ' · CQ ' + cq : ''}</b></div>
       ${estTxt ? `<div class="fab-pop-row"><span class="muted">${t('fab.estimate')}</span><b>${esc(estTxt)}</b></div>` : ''}
-      ${reason ? `<div class="fab-pop-reason">${esc(reason)}</div>` : ''}`;
+      ${reason ? `<div class="fab-pop-reason">${esc(reason)}</div>` : ''}
+      ${analyzing ? `<button class="btn ghost sm fab-cancel" id="fab-cancel" data-tip="${esc(t('tip.cancelAnalysis'))}">${t('act.cancelAnalysis')}</button>` : ''}`;
   }
   pop.innerHTML = popHtml;
   if (rendering) {
@@ -1779,11 +1800,17 @@ function renderFab(d) {
     catch (err) { toast(err.message, 'error'); }
   };
   const cancelBtn = $('#fab-cancel', pop);
-  if (cancelBtn) cancelBtn.onclick = async (e) => {
+  if (cancelBtn) cancelBtn.onclick = (e) => {
     e.stopPropagation();
-    try { const st = await api('POST', `/api/batches/${route.id}/cancel`); applyBatchState(st, false); }
-    catch (err) { toast(err.message, 'error'); }
+    cancelBatchWork();
   };
+}
+
+async function cancelBatchWork() {
+  try {
+    const st = await api('POST', `/api/batches/${route.id}/cancel`);
+    applyBatchState(st, false);
+  } catch (err) { toast(err.message, 'error'); }
 }
 
 // result

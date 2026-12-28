@@ -4,6 +4,8 @@ import subprocess
 import wave
 from statistics import median
 
+from . import media
+
 STEP = 0.5
 LAUGH_RE = re.compile(r"(ахах|аха|хаха|ха-ха|хех|кек|лол|ору|ржу|ржач|смех|lol|lmao|rofl|ahah|haha|hehe|xd)", re.I)
 
@@ -18,10 +20,11 @@ FEATURE_WEIGHTS = (
 )
 
 
-def wav_env_db(wav_path, step: float = STEP) -> list:
+def wav_env_db(wav_path, step: float = STEP, cancel_event=None) -> list:
     """RMS в дБ по окнам step секунд (16 кГц mono s16 wav)."""
     import numpy as np
 
+    media.check_cancel(cancel_event)
     with wave.open(str(wav_path), "rb") as w:
         rate = w.getframerate()
         raw = w.readframes(w.getnframes())
@@ -30,6 +33,8 @@ def wav_env_db(wav_path, step: float = STEP) -> list:
     count = max(1, int(math.ceil(len(x) / size)))
     out = []
     for i in range(count):
+        if i % 50 == 0:
+            media.check_cancel(cancel_event)
         part = x[i * size:(i + 1) * size]
         if len(part) == 0:
             out.append(-90.0)
@@ -40,10 +45,11 @@ def wav_env_db(wav_path, step: float = STEP) -> list:
 
 
 def motion_env(ffmpeg: str, src, fps: float = 1.0, width: int = 160, height: int = 90,
-               progress_cb=None, total_duration=None, flags=None) -> list:
+               progress_cb=None, total_duration=None, flags=None, cancel_event=None) -> list:
     """Средняя разница соседних кадров (серый, уменьшенный) на частоте fps."""
     import numpy as np
 
+    media.check_cancel(cancel_event)
     frame_bytes = width * height
     cmd = [ffmpeg, "-v", "error", "-i", str(src), "-vf", f"fps={fps},scale={width}:{height},format=gray", "-f", "rawvideo", "-"]
     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, **(flags or {}))
@@ -52,6 +58,7 @@ def motion_env(ffmpeg: str, src, fps: float = 1.0, width: int = 160, height: int
     idx = 0
     try:
         while True:
+            media.check_cancel(cancel_event)
             chunk = proc.stdout.read(frame_bytes)
             if len(chunk) != frame_bytes:
                 break
@@ -63,6 +70,11 @@ def motion_env(ffmpeg: str, src, fps: float = 1.0, width: int = 160, height: int
             if progress_cb and total_duration and idx % 30 == 0:
                 progress_cb(min(1.0, idx / max(1.0, fps * total_duration)))
     finally:
+        if proc.poll() is None:
+            try:
+                proc.kill()
+            except Exception:
+                pass
         try:
             proc.stdout.close()
         except Exception:
@@ -70,7 +82,7 @@ def motion_env(ffmpeg: str, src, fps: float = 1.0, width: int = 160, height: int
         try:
             proc.wait(timeout=10)
         except Exception:
-            proc.kill()
+            pass
     return vals
 
 

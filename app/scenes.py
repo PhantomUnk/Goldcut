@@ -1,3 +1,6 @@
+from . import media
+
+
 def hms(sec: float) -> str:
     sec = max(0, int(round(sec)))
     h, r = divmod(sec, 3600)
@@ -242,8 +245,9 @@ def _trimmed_span(start, end, hook_start, hook_end, parsed):
     return start, end
 
 
-def auto_select(scenes, target_minutes, diverse: bool = True, hook_cfg=None, progress_cb=None) -> list:
+def auto_select(scenes, target_minutes, diverse: bool = True, hook_cfg=None, progress_cb=None, cancel_event=None) -> list:
     """Жадный отбор лучших сцен под цель: оценка + штраф за однообразие/дубли. Без оценок ничего не выбирает."""
+    media.check_cancel(cancel_event)
     target = max(0.0, float(target_minutes)) * 60.0
     if target <= 0:
         return [True] * len(scenes)
@@ -305,8 +309,11 @@ def auto_select(scenes, target_minutes, diverse: bool = True, hook_cfg=None, pro
     type_count = {}
     total = 0.0
     while remaining:
+        media.check_cancel(cancel_event)
         best_i, best_eff = None, -1e18
         for i in remaining:
+            if cancel_event is not None and cancel_event.is_set():
+                raise media.Cancelled()
             eff = base[i]
             if diverse:
                 t = types[i]

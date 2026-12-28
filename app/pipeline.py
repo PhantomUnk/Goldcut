@@ -1,6 +1,6 @@
 import json
 
-from . import db, rating, scenes as scenes_mod, settings
+from . import db, media, rating, scenes as scenes_mod, settings
 from .batches import file_scenes, workdir
 
 
@@ -110,8 +110,9 @@ def effective_target(batch: dict, scene_rows: list, app_s=None):
     return mins * 60.0, {"mode": "manual", "minutes": round(mins, 2), "threshold": None}
 
 
-def apply_autoselect(batch_id: int, reset_user: bool = False, file_id=None, progress_cb=None):
+def apply_autoselect(batch_id: int, reset_user: bool = False, file_id=None, progress_cb=None, cancel_event=None):
     """Авто-отбор под цель партии (ручную или авто): лучшие сцены со всех файлов с учётом разнообразия."""
+    media.check_cancel(cancel_event)
     b = db.query_one("SELECT * FROM batches WHERE id=?", (batch_id,))
     if not b:
         return
@@ -122,6 +123,7 @@ def apply_autoselect(batch_id: int, reset_user: bool = False, file_id=None, prog
     per_file = {}
     all_scenes = []
     for f in ready:
+        media.check_cancel(cancel_event)
         scs = file_scenes(f["id"])
         if scs:
             per_file[f["id"]] = scs
@@ -131,8 +133,9 @@ def apply_autoselect(batch_id: int, reset_user: bool = False, file_id=None, prog
     app_s = settings.get_app_settings()
     target_sec, _info = effective_target(b, all_scenes, app_s)
     chosen = scenes_mod.auto_select(
-        all_scenes, max(0.0, target_sec) / 60.0, hook_cfg=app_s.get("hook_trim"), progress_cb=progress_cb
+        all_scenes, max(0.0, target_sec) / 60.0, hook_cfg=app_s.get("hook_trim"), progress_cb=progress_cb, cancel_event=cancel_event
     )
+    media.check_cancel(cancel_event)
     keep_by_id = {sc["id"]: keep for sc, keep in zip(all_scenes, chosen)}
     with db.tx() as c:
         for scs in per_file.values():
@@ -144,7 +147,8 @@ def apply_autoselect(batch_id: int, reset_user: bool = False, file_id=None, prog
                     c.execute("UPDATE scenes SET keep_auto=? WHERE id=?", (keep, sc["id"]))
 
 
-def resegment_batch(batch_id: int, reset_user: bool = False, progress_cb=None):
+def resegment_batch(batch_id: int, reset_user: bool = False, progress_cb=None, cancel_event=None):
+    media.check_cancel(cancel_event)
     b = db.query_one("SELECT * FROM batches WHERE id=?", (batch_id,))
     if not b:
         return
@@ -153,6 +157,7 @@ def resegment_batch(batch_id: int, reset_user: bool = False, progress_cb=None):
     total = max(1, len(files))
     done = 0
     for i, f in enumerate(files):
+        media.check_cancel(cancel_event)
         if progress_cb:
             try:
                 progress_cb(0.85 * i / total, f"Пересборка сцен: файл {i + 1} из {len(files)}")
@@ -174,9 +179,11 @@ def resegment_batch(batch_id: int, reset_user: bool = False, progress_cb=None):
         segs = [sg for _sp, segs_ in ctx["transcripts"] for sg in segs_]
         scene_list = scenes_mod.adjust_boundaries(scene_list, [(x.get("start", 0), x.get("end", 0)) for x in segs], f["duration"])
         scene_list = scenes_mod.shift_boundaries_to_quiet(scene_list, ctx["game_db"])
+        media.check_cancel(cancel_event)
         feats = compute_features(scene_list, ctx)
+        media.check_cancel(cancel_event)
         replace_scenes(f["id"], scene_list, feats)
-        rating.apply_cached_ratings(f["id"])
+        rating.apply_cached_ratings(f["id"], cancel_event=cancel_event)
         done += 1
     def pick_progress(frac):
         if progress_cb:
@@ -185,8 +192,9 @@ def resegment_batch(batch_id: int, reset_user: bool = False, progress_cb=None):
             except Exception:
                 pass
 
+    media.check_cancel(cancel_event)
     if progress_cb:
         pick_progress(0)
-    apply_autoselect(batch_id, reset_user=reset_user, progress_cb=pick_progress if progress_cb else None)
+    apply_autoselect(batch_id, reset_user=reset_user, progress_cb=pick_progress if progress_cb else None, cancel_event=cancel_event)
     if done:
         db.log_event(batch_id, f"Сцены пересчитаны по новым параметрам (файлов: {done})")

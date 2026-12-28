@@ -41,7 +41,7 @@ Connection rules in `app/db.py`:
 | `size` | INTEGER NN `0`, `mtime` REAL NN `0` | Source size in bytes & mtime at insert; used for change/cache validation |
 | `duration` | REAL NULL, `fps` REAL NULL, `width`/`height` INTEGER NULL, `audio_tracks` INTEGER NULL | Populated by ffprobe during worker analysis |
 | `mode` | TEXT NULL | `full3` (3-track recording: mic/Discord/game) or `simple` (1–2 tracks) |
-| `status` | TEXT NN `'pending'` | `pending` → `analyzing` → `ready` or `error` (interrupted `analyzing` reset to `pending` on restart; if `stage='rate'` it is re-queued as a `rate` job instead of full `analyze`) |
+| `status` | TEXT NN `'pending'` | `pending` → `analyzing` → `ready`, `error` or `cancelled` (interrupted `analyzing` reset to `pending` on restart; if `stage='rate'` it is re-queued as a `rate` job instead of full `analyze`). User cancel during full analysis marks pending/analyzing files `cancelled` and clears their scenes; retry starts them again from cached workdir files. Cancel of rating-only returns files to `ready` |
 | `stage`, `stage_detail`, `progress` | stage text, detail text (`_ensure_columns`), 0–100 float | Per-file analysis stage shown in UI |
 | `error` | TEXT NULL | Fatal analysis error |
 | `rating_error` | TEXT NULL | Non-fatal LLM rating error (file still becomes `ready` with `score=NULL` scenes) |
@@ -71,7 +71,7 @@ Connection rules in `app/db.py`:
 ### Batch status state machine
 
 - `refresh_batch_status(batch_id)` in `batches.py` derives status from `files` statuses **only if** current batch status is not `rendering` and not `archived`: no files → `draft`; any file `pending` or `analyzing` → `analyzing`; otherwise → `review`. (So adding files to a `done` batch temporarily sets `analyzing`, and once files finish it goes back to `review` with `stale: true` output meta until re-rendered.)
-- `render` / `editor_render` jobs set `status='rendering'`. Success → `done` (or editor rebuild restores/sets `done` and resets `uploaded_at`/`upload_url`/`status='uploaded'` to `done`). Cancel/error → restores previous status from saved `prev` (editor job saves `prev` in job payload; render_job saves previous state before starting). `mark_uploaded` → `uploaded`; `cleanup_batch` → `archived`.
+- `render` / `editor_render` jobs set `status='rendering'`. Success → `done` (or editor rebuild restores/sets `done` and resets `uploaded_at`/`upload_url`/`status='uploaded'` to `done`). Cancel/error → restores `review`/previous status (editor job saves `prev` in job payload; render restores `review`). `mark_uploaded` → `uploaded`; `cleanup_batch` → `archived`. Deleting a batch is allowed while `analyzing`/`rendering`: worker tokens are cancelled first and in-flight jobs skip DB writes / log / notification when rows are gone.
 
 ## 2. App settings JSON (`settings` row `key='app'`)
 
