@@ -70,7 +70,7 @@ class Tray:
                             traceback.print_exc()
                     return super()._on_notify(wparam, lparam)
 
-            self.icon = _PrettyIcon("narezchik", img, "Нарезчик", self._menu())
+            self.icon = _PrettyIcon("goldcut", img, "Goldcut", self._menu())
             self.icon.run_detached()
             return True
         except Exception:

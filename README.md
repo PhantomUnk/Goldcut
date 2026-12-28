@@ -137,11 +137,11 @@ Goldcut/
 │   ├── paths.py          # Dev vs frozen exe paths (data/output next to exe when frozen)
 │   ├── cleanup.py        # Windows Recycle Bin wrapper (SHFileOperationW, FOF_ALLOWUNDO)
 │   ├── logs.py / notify.py / tray.py / dialogs.py
-│   └── static/           # index.html, app.js, style.css, icon.ico (no build step)
+│   └── static/           # index.html, app.js, style.css, icon.png/icon.ico (no build step)
 ├── scripts/
 │   ├── check_project.py  # Offline health gate (syntax, import DAG, I18N, em dash, CDN, .env.example)
 │   ├── get_ffmpeg.py     # Installs pinned FFmpeg 7.1.1 into tools/ffmpeg/bin (download or --from)
-│   └── make_icon.py      # Regenerates app/static/icon.ico
+│   └── make_icon.py      # Converts app/static/icon.png to icon.ico
 ├── installer/Goldcut.iss # Inno Setup definition (per-user install, WebView2 auto-install, Excludes guard)
 ├── docs/                 # API.md, DATA_MODEL.md, FRONTEND.md, BUILDING.md
 ├── ARCHITECTURE.md       # Architecture & file map entry point

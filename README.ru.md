@@ -137,11 +137,11 @@ Goldcut/
 │   ├── paths.py          # Пути dev/замороженного exe (data/output рядом с exe в exe-режиме)
 │   ├── cleanup.py        # Корзина Windows (SHFileOperationW, FOF_ALLOWUNDO)
 │   ├── logs.py / notify.py / tray.py / dialogs.py
-│   └── static/           # index.html, app.js, style.css, icon.ico (без сборки)
+│   └── static/           # index.html, app.js, style.css, icon.png/icon.ico (без сборки)
 ├── scripts/
 │   ├── check_project.py  # Офлайн-проверка (синтаксис, DAG импортов, I18N, em dash, CDN, .env.example)
 │   ├── get_ffmpeg.py     # Установка FFmpeg 7.1.1 в tools/ffmpeg/bin (скачивание или --from)
-│   └── make_icon.py      # Пересоздание app/static/icon.ico
+│   └── make_icon.py      # Конвертация app/static/icon.png в icon.ico
 ├── installer/Goldcut.iss # Скрипт Inno Setup (установка в профиль, авто-WebView2, Excludes-защита)
 ├── docs/                 # API.md, DATA_MODEL.md, FRONTEND.md, BUILDING.md
 ├── ARCHITECTURE.md       # Точка входа по архитектуре и карте файлов

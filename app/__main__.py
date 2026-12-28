@@ -14,6 +14,7 @@ from . import notify, paths, settings, tray as tray_mod
 
 MIN_W, MIN_H = 900, 580
 DEFAULT_W, DEFAULT_H = 1020, 680
+_INSTANCE_MUTEX = None
 
 
 def _setup_frozen_logging():
@@ -50,6 +51,26 @@ def wait_server(url: str, timeout: float = 20.0) -> bool:
         except Exception:
             time.sleep(0.15)
     return False
+
+
+def _acquire_single_instance() -> bool:
+    global _INSTANCE_MUTEX
+    if os.name != "nt":
+        return True
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.CreateMutexW.argtypes = (wintypes.LPVOID, wintypes.BOOL, wintypes.LPCWSTR)
+    kernel32.CreateMutexW.restype = wintypes.HANDLE
+    kernel32.CloseHandle.argtypes = (wintypes.HANDLE,)
+    kernel32.CloseHandle.restype = wintypes.BOOL
+    ctypes.set_last_error(0)
+    handle = kernel32.CreateMutexW(None, False, "Local\\Goldcut.SingleInstance")
+    if not handle:
+        raise ctypes.WinError(ctypes.get_last_error())
+    if ctypes.get_last_error() == 183:  # ERROR_ALREADY_EXISTS
+        kernel32.CloseHandle(handle)
+        return False
+    _INSTANCE_MUTEX = handle
+    return True
 
 
 class JsApi:
@@ -166,7 +187,7 @@ def _verify_build(out_path: str = "") -> int:
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Нарезчик")
+    parser = argparse.ArgumentParser(description="Goldcut")
     parser.add_argument("--no-window", action="store_true", help="Только сервер, без окна (отладка)")
     parser.add_argument("--port", type=int, default=0)
     parser.add_argument("--verify-build", action="store_true", help="Проверить модули и инструменты сборки и выйти")
@@ -174,6 +195,12 @@ def main():
     args = parser.parse_args()
     if args.verify_build:
         raise SystemExit(_verify_build(args.verify_out))
+    if not _acquire_single_instance():
+        if args.no_window:
+            print("Goldcut уже запущен", file=sys.stderr)
+        else:
+            ctypes.windll.user32.MessageBoxW(None, "Goldcut уже запущен", "Goldcut", 0x40)
+        return
     _setup_frozen_logging()
     from . import logs
 
@@ -192,7 +219,7 @@ def main():
     if not wait_server(url):
         print("Сервер не запустился", file=sys.stderr)
         sys.exit(1)
-    print(f"Нарезчик запущен: {url}", flush=True)
+    print(f"Goldcut запущен: {url}", flush=True)
 
     if args.no_window:
         try:
@@ -214,7 +241,7 @@ def main():
 
     api = JsApi()
     window = webview.create_window(
-        "Нарезчик",
+        "Goldcut",
         url,
         width=width,
         height=height,

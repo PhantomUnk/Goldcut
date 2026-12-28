@@ -1,6 +1,6 @@
 # Frontend Architecture (`app/static/` — vanilla HTML/CSS/JS, no build step)
 
-Loaded by pywebview WebView2 from `http://127.0.0.1:<port>/`. `index.html` loads `/static/style.css` and one classic script `/static/app.js` (not `type="module"`). Top-level `function` declarations and `const` bindings share one global script scope; `window.NR` exposes a small debug/test API.
+Loaded by pywebview WebView2 from `http://127.0.0.1:<port>/`. `index.html` sets the Goldcut document title and header brand, loads `/static/icon.ico` as the favicon, `/static/style.css`, and one classic script `/static/app.js` (not `type="module"`). Top-level `function` declarations and `const` bindings share one global script scope; `window.NR` exposes a small debug/test API.
 
 ## 1. File responsibilities & code map inside `app.js`
 

@@ -58,6 +58,7 @@ Debug server-only mode (no WebView2 window, runs uvicorn in foreground loop — 
 ```
 
 - `python -m app` accepts `--port N` (otherwise picks first free port from 8765..8814) and `--no-window`.
+- Goldcut allows one running process per Windows session. A second launch shows a short “Goldcut уже запущен” message and exits; the slot is released when the first process exits.
 - Window is **frameless**: drag header via `.pywebview-drag-region`, custom minimize/maximize/close buttons call `JsApi` methods on `window.pywebview.api`. Size defaults from `settings.window` (default 1020×680, min 900×580); size saved to `settings.window` on window close (`window.events.closing`).
 - Close button behavior: with `close_to_tray=True` (default), closing window hides to tray (menu «Открыть» / «Выйти» and balloon notifications via `tray.py` + `notify.py`); otherwise quits app. «Выйти» sets `worker.cancel_event`, stops tray, closes WebView and sets `uvicorn.Server.should_exit = True` so daemon threads exit cleanly.
 - Logs: `data/logs/console.log` (global JSONL log + `stdout`/`stderr` tee via `logs.install()`) and per-batch `events` table shown under «Журнал» with console viewer under it.
@@ -83,7 +84,7 @@ What `app.spec` bundles:
 - `app/static` → `app/static` (HTML/CSS/JS/ico), optional `tools/ffmpeg/bin/{ffmpeg,ffprobe}.exe` → `tools/ffmpeg/bin`.
 - `collect_all` for `faster_whisper`, `ctranslate2`, `onnxruntime`, `webview`, `pythonnet`, `clr_loader`, `av`, `tokenizers`, `huggingface_hub`; hiddenimports for uvicorn submodules and `webview.platforms.winforms` / `edgechromium` / `clr` / `pythonnet` / `tkinter`.
 - DLLs from `site-packages/*.libs` (except structure preserved as top-level lib folder) and `site-packages/nvidia/*/bin/*` → `nvidia/<pkg>/bin/`. Site-packages path is derived from `sys.prefix` of the Python running PyInstaller (works with `.venv` or any named virtualenv).
-- Excludes heavy unused packages (`torch`, `matplotlib`, `pandas`, `scipy`, `IPython`), `console=False` (windowed bootloader — no console flash), icon `app/static/icon.ico`. **Do not exclude `PIL`** (pystray needs Pillow).
+- Excludes heavy unused packages (`torch`, `matplotlib`, `pandas`, `scipy`, `IPython`), `console=False` (windowed bootloader — no console flash), icon `app/static/icon.ico` generated from `app/static/icon.png`. **Do not exclude `PIL`** (pystray needs Pillow).
 - Size note: output folder is ~2.5–2.7 GB mostly due to `nvidia-cudnn`/`cublas` CUDA DLLs + PyTorch-free CTranslate2/onnxruntime/AV wheels. Never commit `dist/` or `build/` to git (`.gitignore` excludes them). To publish on GitHub, zip `dist\Goldcut\` (or use 7z for better compression of already-packed DLLs) and attach as a **GitHub Release asset**.
 
 ## 5. Packaging for GitHub Release (binary artifact checklist)

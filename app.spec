@@ -8,7 +8,7 @@ from PyInstaller.utils.hooks import collect_all
 
 ROOT = Path(SPECPATH)
 SITE = Path(sys.prefix) / "Lib" / "site-packages"
-APP_NAME = os.environ.get("APP_NAME", "Narezchik")
+APP_NAME = os.environ.get("APP_NAME", "Goldcut")
 
 datas = [
     (str(ROOT / "app" / "static"), "app/static"),

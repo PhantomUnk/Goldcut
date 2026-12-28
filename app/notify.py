@@ -4,7 +4,7 @@ _sender = None
 
 TEMPLATES = {
     "ru": {
-        "title": "Нарезчик",
+        "title": "Goldcut",
         "analysis_done": "Анализ завершён: {name} · сцен: {n}",
         "analysis_error": "Ошибка анализа «{name}»: {err}",
         "batch_ready": "Видео «{name}» готово к ревью сцен",
@@ -15,7 +15,7 @@ TEMPLATES = {
         "cleanup_done": "Исходники удалены в корзину · освобождено {size}",
     },
     "en": {
-        "title": "Narezchik",
+        "title": "Goldcut",
         "analysis_done": "Analysis done: {name} · {n} scenes",
         "analysis_error": "Analysis failed for {name}: {err}",
         "batch_ready": "“{name}” is ready for scene review",
