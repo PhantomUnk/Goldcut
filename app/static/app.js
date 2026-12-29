@@ -1589,7 +1589,7 @@ function renderFiles(d) {
       <span class="file-icon">${ic('film')}</span>
       <div class="flex1">
         <div class="file-top">
-          <span class="file-name flex1" title="${esc(f.path)}">${esc(f.name)}</span>
+          <span class="file-name flex1" data-tip="${esc(f.path)}" data-tip-head="${esc(f.name)}">${esc(f.name)}</span>
           <span class="status ${color}"><span class="dot"></span>${t('fstatus.' + f.status)}</span>
           ${moveBtns}
           ${f.status === 'ready' ? `<button class="icon-btn" data-reanalyze="${f.id}" data-tip="${esc(t('tip.reanalyze'))}" data-tip-head="${esc(t('files.reanalyze'))}">${ic('rotateCw')}</button>` : ''}
