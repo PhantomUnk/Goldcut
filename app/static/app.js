@@ -185,6 +185,13 @@ const I18N = {
     'ed.waveLoading': 'Построение волны…', 'ed.waveError': 'Волновую форму загрузить не удалось', 'ed.videoLoading': 'Загрузка видео…', 'ed.videoError': 'Видео загрузить не удалось', 'ed.cutDone': 'Разрез сделан', 'ed.prevs': 'final.prev.mp4', 'ed.plus': '+{n} сцен', 'ed.offN': 'снято: {n}',
     'tip.edFullscreen': 'Во весь экран (Ctrl+~)',
     'tip.edExitFullscreen': 'Выйти из полноэкранного режима (Esc)',
+    'tut.title': 'Знакомство с Goldcut', 'tut.skip': 'Пропустить', 'tut.back': 'Назад', 'tut.next': 'Далее', 'tut.done': 'Готово', 'tut.step': '{n} из {total}', 'tut.openSettings': 'Открыть настройки',
+    'tut.s1.title': 'Добро пожаловать в Goldcut', 'tut.s1.text': 'Goldcut собирает готовый ролик из записи игры: расшифровывает речь, оценивает сцены, нарезает лучшие моменты и складывает final.mp4.',
+    'tut.s2.title': 'API-ключ для оценки сцен', 'tut.s2.text': 'Сцены оценивает языковая модель. Укажите API-ключ в настройках: он хранится локально в .env и отправляется только выбранному провайдеру.',
+    'tut.s3.title': 'Создайте видео и добавьте файлы', 'tut.s3.text': 'Нажмите «Новое видео» на главной или просто перетащите записи в окно. Файлы можно менять местами.',
+    'tut.s4.title': 'Анализ и сцены', 'tut.s4.text': 'Goldcut расшифрует речь, разделит запись на сцены и оценит их. В списке сцен снимите лишние и оставьте самое интересное.',
+    'tut.s5.title': 'Сборка и редактор', 'tut.s5.text': 'Нажмите «Собрать итог», чтобы получить final.mp4. В редакторе можно вырезать лишние куски, добавить снятые сцены, поставить флажки и пересобрать итог.',
+    'tut.s6.title': 'Публикация и безопасность', 'tut.s6.text': 'После сборки скопируйте главы для описания YouTube. Исходники удаляются только в корзину и только после подтверждения.',
     'tip.provider': 'От какого сервиса брать оценки сцен: DeepSeek, OpenAI, Anthropic, OpenRouter или свой OpenAI-совместимый.',
     'tip.baseUrl': 'Адрес API провайдера. Для стандартных провайдеров заполнен автоматически; для «Свой» укажите адрес целиком, обычно с /v1.',
     'tip.key': 'Для локального OpenAI-совместимого API ключ обычно не нужен. Если ключ задан, он хранится в .env рядом с приложением и отправляется выбранному провайдеру.',
@@ -360,6 +367,13 @@ const I18N = {
     'ed.waveLoading': 'Building waveform…', 'ed.waveError': 'Could not load waveform', 'ed.videoLoading': 'Loading video…', 'ed.videoError': 'Could not load video', 'ed.cutDone': 'Cut added', 'ed.prevs': 'final.prev.mp4', 'ed.plus': '+{n} scenes', 'ed.offN': 'removed: {n}',
     'tip.edFullscreen': 'Fullscreen (Ctrl+~)',
     'tip.edExitFullscreen': 'Exit fullscreen (Esc)',
+    'tut.title': 'Getting started with Goldcut', 'tut.skip': 'Skip', 'tut.back': 'Back', 'tut.next': 'Next', 'tut.done': 'Done', 'tut.step': '{n} of {total}', 'tut.openSettings': 'Open settings',
+    'tut.s1.title': 'Welcome to Goldcut', 'tut.s1.text': 'Goldcut turns a gaming recording into a finished video: it transcribes speech, rates scenes, cuts the best moments and assembles final.mp4.',
+    'tut.s2.title': 'API key for scene rating', 'tut.s2.text': 'Scenes are rated by an LLM. Add an API key in Settings: it is stored locally in .env and sent only to the chosen provider.',
+    'tut.s3.title': 'Create a video and add files', 'tut.s3.text': 'Click New video on the main page or just drop recordings into the window. Files can be reordered.',
+    'tut.s4.title': 'Analysis and scenes', 'tut.s4.text': 'Goldcut transcribes speech, splits the recording into scenes and rates them. Uncheck extra scenes and keep the best ones.',
+    'tut.s5.title': 'Rendering and editor', 'tut.s5.text': 'Click Assemble to get final.mp4. In the editor you can cut extra pieces, add removed scenes, place markers and rebuild the result.',
+    'tut.s6.title': 'Publishing and safety', 'tut.s6.text': 'After rendering, copy chapters for the YouTube description. Source files are removed only to the Recycle Bin and only after confirmation.',
     'tip.provider': 'Which service rates the scenes: DeepSeek, OpenAI, Anthropic, OpenRouter or a custom OpenAI-compatible one.',
     'tip.baseUrl': 'Provider API address. Pre-filled for standard providers; for Custom enter the full URL, usually with /v1.',
     'tip.key': 'A local OpenAI-compatible API usually needs no key. If set, the key is stored in .env next to the app and sent only to the selected provider.',
@@ -553,6 +567,98 @@ function confirmModal(title, text) {
         modal.parentElement.addEventListener('click', (e) => { if (e.target.classList.contains('modal-backdrop')) finish(false); });
       });
   });
+}
+
+// ---------- first-run tutorial ----------
+
+const TUT = { idx: 0, open: false, keyHandler: null, highlightKey: false };
+const TUT_STEPS = 6;
+
+function tutStepHtml(n) {
+  const icon = n === 1 ? 'film' : n === 2 ? 'wrench' : n === 3 ? 'plus' : n === 4 ? 'eye' : n === 5 ? 'scissors' : 'checkBtn';
+  const action = n === 2 ? `<div class="tut-action"><button type="button" class="btn sm" id="tut-open-settings">${ic('wrench', 14)}${t('tut.openSettings')}</button></div>` : '';
+  return `<div class="tut-body">
+      <div class="tut-illus">${ic(icon, 24)}</div>
+      <div class="tut-step-title">${t('tut.s' + n + '.title')}</div>
+      <div class="tut-step-text">${t('tut.s' + n + '.text')}</div>
+      ${action}
+    </div>`;
+}
+
+function tutMount() {
+  const total = TUT_STEPS;
+  const n = TUT.idx + 1;
+  const dots = Array.from({ length: total }, (_, i) => `<button type="button" class="tut-dot${i === TUT.idx ? ' active' : ''}${i < TUT.idx ? ' done' : ''}" data-tstep="${i}" aria-label="${esc(t('tut.step', { n: i + 1, total }))}"></button>`).join('');
+  $('#modal-root').innerHTML = `<div class="modal-backdrop tut-backdrop"><div class="modal tut-modal" role="dialog" aria-modal="true" aria-label="${esc(t('tut.title'))}">
+    <div class="tut-top"><span class="tut-brand">${ic('film', 15)}Goldcut</span><span class="tut-count">${esc(t('tut.step', { n, total }))}</span></div>
+    <div class="tut-dots">${dots}</div>
+    ${tutStepHtml(n)}
+    <div class="tut-foot">
+      <button type="button" class="btn ghost sm" id="tut-skip">${t('tut.skip')}</button>
+      <span class="flex1"></span>
+      <button type="button" class="btn sm" id="tut-back"${TUT.idx === 0 ? ' disabled' : ''}>${ic('chevronLeft', 14)}${t('tut.back')}</button>
+      <button type="button" class="btn primary sm" id="tut-next">${TUT.idx >= total - 1 ? t('tut.done') : t('tut.next') + ic('chevronRight', 14)}</button>
+    </div>
+  </div></div>`;
+  $('#tut-skip').onclick = () => tutClose(false);
+  $('#tut-back').onclick = () => tutGo(TUT.idx - 1);
+  $('#tut-next').onclick = () => tutGo(TUT.idx + 1);
+  const openBtn = $('#tut-open-settings');
+  if (openBtn) openBtn.onclick = () => tutClose(true);
+  $$('.tut-dot', $('#modal-root')).forEach((d) => { d.onclick = () => tutGo(parseInt(d.dataset.tstep, 10)); });
+}
+
+function tutGo(i) {
+  if (!TUT.open) return;
+  if (i > TUT_STEPS - 1) { tutClose(false); return; }
+  TUT.idx = Math.max(0, Math.min(TUT_STEPS - 1, i));
+  tutMount();
+}
+
+function tutMarkDone() {
+  if (APP) APP.tutorial_done = true;
+  api('PUT', '/api/settings', { tutorial_done: true }).catch(() => {});
+}
+
+function tutClose(toSettings) {
+  if (TUT.keyHandler) { document.removeEventListener('keydown', TUT.keyHandler); TUT.keyHandler = null; }
+  TUT.open = false;
+  $('#modal-root').innerHTML = '';
+  tutMarkDone();
+  if (toSettings) {
+    TUT.highlightKey = true;
+    if (route.name === 'settings') tutApplyKeyHighlight();
+    else location.hash = '#/settings';
+  }
+}
+
+function tutApplyKeyHighlight() {
+  if (!TUT.highlightKey) return;
+  TUT.highlightKey = false;
+  setTimeout(() => {
+    const el = $('#s-key');
+    if (!el) return;
+    const field = el.closest('.field') || el;
+    field.classList.add('tut-highlight');
+    try { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) { try { el.scrollIntoView(); } catch (e2) { /* ignore */ } }
+    try { el.focus({ preventScroll: true }); } catch (e) { try { el.focus(); } catch (e2) { /* ignore */ } }
+    setTimeout(() => field.classList.remove('tut-highlight'), 3600);
+  }, 60);
+}
+
+function openTutorial() {
+  if (TUT.open) return;
+  hideTip();
+  TUT.open = true;
+  TUT.idx = 0;
+  TUT.keyHandler = (e) => {
+    if (!TUT.open) return;
+    if (e.key === 'ArrowRight') { e.preventDefault(); tutGo(TUT.idx + 1); }
+    else if (e.key === 'ArrowLeft') { e.preventDefault(); tutGo(TUT.idx - 1); }
+    else if (e.key === 'Escape') { e.preventDefault(); tutClose(false); }
+  };
+  document.addEventListener('keydown', TUT.keyHandler);
+  tutMount();
 }
 
 // ---------- float menu (custom dropdown) ----------
@@ -977,6 +1083,7 @@ async function boot() {
   applyLayout(APP.layout);
   applyScale(APP.ui_scale);
   await refreshRoute();
+  if (APP && APP.tutorial_done === false) openTutorial();
 }
 
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
@@ -2232,6 +2339,7 @@ async function renderSettings() {
 
   drawModelBox();
   if ($('#s-base').value.trim() && ((s.provider_keys || {})[s.llm_provider] || !keyRequired)) fetchModels();
+  tutApplyKeyHighlight();
 }
 
 function drawModelBox() {

@@ -172,6 +172,7 @@ def default_app_settings() -> dict:
         "prompt_system": "",
         "close_to_tray": True,
         "notifications": True,
+        "tutorial_done": False,
     }
 
 
@@ -257,6 +258,8 @@ def get_app_settings() -> dict:
         except Exception:
             stored = {}
         _deep_merge(s, stored)
+        if "tutorial_done" not in stored:
+            s["tutorial_done"] = True
     return _migrate_settings(s)
 
 

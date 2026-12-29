@@ -763,3 +763,21 @@ table.scenes td.c-title { line-height: 1.35; }
 .ed-video-wrap.ed-fs-fallback { position: fixed; inset: 0; z-index: 9999; width: 100vw; height: 100vh; max-height: none; aspect-ratio: auto; border-radius: 0; margin: 0; }
 .ed-video-wrap.ed-fs-fallback video { width: 100vw; height: 100vh; object-fit: contain; }
 #ed-fullscreen.active { color: var(--accent); border-color: var(--accent); }
+.tut-backdrop { z-index: 150; }
+.tut-modal { width: 520px; max-width: 92vw; padding: 0; overflow: hidden; }
+.tut-top { display: flex; align-items: center; justify-content: space-between; padding: 16px 20px 0; }
+.tut-brand { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; font-weight: 600; color: var(--text); }
+.tut-brand .ic { color: var(--accent); }
+.tut-count { font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.tut-dots { display: flex; gap: 6px; padding: 12px 20px 0; }
+.tut-dot { flex: 1; height: 4px; border: 0; border-radius: 99px; padding: 0; background: var(--raised-2); cursor: pointer; }
+.tut-dot.done { background: var(--accent-soft); }
+.tut-dot.active { background: var(--accent); }
+.tut-body { padding: 18px 22px 8px; }
+.tut-illus { width: 46px; height: 46px; display: inline-flex; align-items: center; justify-content: center; border-radius: 12px; background: var(--accent-soft); color: var(--accent); margin-bottom: 12px; }
+.tut-step-title { font-size: 17px; font-weight: 600; color: var(--text); margin-bottom: 8px; line-height: 1.25; }
+.tut-step-text { font-size: 13px; line-height: 1.55; color: var(--text-2); }
+.tut-action { margin-top: 14px; }
+.tut-foot { display: flex; align-items: center; gap: 8px; padding: 14px 20px 16px; border-top: 1px solid var(--hair); margin-top: 16px; }
+.field.tut-highlight { border-radius: 10px; animation: tutGlow 1.1s ease-in-out 3; }
+@keyframes tutGlow { 0%, 100% { box-shadow: 0 0 0 0 var(--accent-soft); } 50% { box-shadow: 0 0 0 5px var(--accent); } }

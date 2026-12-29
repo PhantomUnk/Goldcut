@@ -1085,7 +1085,7 @@ def put_settings(payload: dict = Body(...)):
     for k in (
         "whisper_model", "whisper_fallback_model", "output_dir",
         "target_minutes", "quality_preset", "window", "theme", "layout", "ui_language",
-        "llm_provider", "llm_model", "llm_base_url", "prompt_system", "close_to_tray", "notifications",
+        "llm_provider", "llm_model", "llm_base_url", "prompt_system", "close_to_tray", "notifications", "tutorial_done",
     ):
         if k in payload:
             patch[k] = payload[k]
@@ -1119,7 +1119,7 @@ def put_settings(payload: dict = Body(...)):
         raise HTTPException(400, "Неизвестный пресет качества")
     if "prompt_system" in patch:
         patch["prompt_system"] = settings.clean_custom_prompt(patch["prompt_system"])
-    for sk in ("close_to_tray", "notifications"):
+    for sk in ("close_to_tray", "notifications", "tutorial_done"):
         if sk in patch:
             patch[sk] = bool(patch[sk])
     if "rating" in payload and isinstance(payload.get("rating"), dict):

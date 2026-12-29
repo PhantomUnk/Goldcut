@@ -71,15 +71,15 @@ Status legend: `[ ]` todo, `[x]` done.
 - Default theme only is fine.
 
 ### Implementation
-- [ ] `app/settings.py`: `tutorial_done` default + migration rule: if stored app settings existed before upgrade (i.e. existing installs) treat as done; simplest: `default_app_settings()` has `tutorial_done: False`, but on load of existing settings if key absent -> set `True`; if no settings row at all -> `False` (fresh install). Also freshly saved first-run without key? Need careful logic in `get_app_settings`/`_migrate_settings`.
-- [ ] `app/server.py`: include `tutorial_done` in `settings_payload()` and `patch` allowlist in `PUT /api/settings`.
-- [ ] `app/static/app.js`: `I18N` strings `tut.*` ru/en; tutorial overlay/modal renderer with step slider dots/bars, Back/Next/Skip buttons, keyboard handling (arrows, Esc), API step "Open settings" button -> close, navigate `#/settings`, highlight `#s-key` (CSS class for a few seconds, scrollIntoView, focus).
-- [ ] `app/static/app.js`: after `boot()` loads `GET /api/settings` into `APP`, if `!APP.tutorial_done` open tutorial (only when initial route is main/batches? run after first route render; ensure not shown over editor).
-- [ ] `app/static/app.js`: when finished/skipped, mark done locally and `PUT /api/settings {tutorial_done: true}` (fire-and-forget with catch).
-- [ ] `app/static/style.css`: tutorial overlay/modal styles + highlight animation, use CSS variables, works dark/paper (append CRLF-safe).
-- [ ] Docs: `docs/API.md`, `docs/DATA_MODEL.md`, `docs/FRONTEND.md`, `ARCHITECTURE.md` as needed.
-- [ ] `scripts/check_project.py` passes.
-- [ ] Isolated backend smoke test (defaults/payload/PUT) & commit 3.
+- [x] `app/settings.py`: `tutorial_done` default + migration rule: if stored app settings existed before upgrade (i.e. existing installs) treat as done; simplest: `default_app_settings()` has `tutorial_done: False`, but on load of existing settings if key absent -> set `True`; if no settings row at all -> `False` (fresh install). Also freshly saved first-run without key? Need careful logic in `get_app_settings`/`_migrate_settings`.
+- [x] `app/server.py`: include `tutorial_done` in `settings_payload()` and `patch` allowlist in `PUT /api/settings`.
+- [x] `app/static/app.js`: `I18N` strings `tut.*` ru/en; tutorial overlay/modal renderer with step slider dots/bars, Back/Next/Skip buttons, keyboard handling (arrows, Esc), API step "Open settings" button -> close, navigate `#/settings`, highlight `#s-key` (CSS class for a few seconds, scrollIntoView, focus).
+- [x] `app/static/app.js`: after `boot()` loads `GET /api/settings` into `APP`, if `!APP.tutorial_done` open tutorial (only when initial route is main/batches? run after first route render; ensure not shown over editor).
+- [x] `app/static/app.js`: when finished/skipped, mark done locally and `PUT /api/settings {tutorial_done: true}` (fire-and-forget with catch).
+- [x] `app/static/style.css`: tutorial overlay/modal styles + highlight animation, use CSS variables, works dark/paper (append CRLF-safe).
+- [x] Docs: `docs/API.md`, `docs/DATA_MODEL.md`, `docs/FRONTEND.md`, `ARCHITECTURE.md` as needed.
+- [x] `scripts/check_project.py` passes.
+- [x] Isolated backend smoke test (defaults/payload/PUT) & commit 3.
 
 ---
 
@@ -116,6 +116,6 @@ Status legend: `[ ]` todo, `[x]` done.
 - [x] Baseline check passed at HEAD `1e5b4b6`.
 - [x] Feature 1 committed (parallel transcription up to 8, warning >3).
 - [x] Feature 2 committed (editor fullscreen + Ctrl+~).
-- [ ] Feature 3 committed.
+- [x] Feature 3 committed (first-run onboarding tutorial).
 - [ ] Feature 4 committed.
 - [ ] Final docs/status update.

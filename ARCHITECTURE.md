@@ -101,7 +101,7 @@ flowchart BT
 | File | Role |
 |---|---|
 | `index.html` | Minimal static shell: Goldcut title and header brand, favicon `icon.ico`, `style.css`, topbar/nav containers, `#view` mount node, `#modal-root`, global tooltip node, `<script src="/static/app.js">` (classic script, globals in one scope) |
-| `app.js` (~3.6k lines) | Entire SPA: `I18N` (ru/en), `THEMES` (10), `LAYOUTS` (`stack`/`console`/`film`), `ICONS`, router + hash pages, batch page & polling, scene review/autoselect, result card & cleanup modal, settings & `#/dev` pages, editor module with separate video and waveform loading indicators, custom dropdowns (`dd*`), global tooltip (`data-tip` / `data-tip-head`), `openModal`/`confirmModal`, `window.NR` debug/test hooks |
+| `app.js` (~3.6k lines) | Entire SPA: `I18N` (ru/en), `THEMES` (10), `LAYOUTS` (`stack`/`console`/`film`), `ICONS`, router + hash pages, batch page & polling, scene review/autoselect, result card & cleanup modal, settings & `#/dev` pages, editor module with separate video and waveform loading indicators, custom dropdowns (`dd*`), global tooltip (`data-tip` / `data-tip-head`), `openModal`/`confirmModal`, first-run tutorial (`openTutorial`, persisted `tutorial_done`), `window.NR` debug/test hooks |
 | `style.css` | Hand-written CSS with CSS custom properties per `[data-theme]`, layout variants via `[data-layout]`, editor track/chips/cuts/markers styles. Some round-2 overrides appended at end of file (win by equal-specificity order). Uses CRLF line endings — prefer single-line edits or appended rules |
 | `icon.png` | Brand icon source supplied for Goldcut |
 | `icon.ico` | App, executable and tray icon (generated from `icon.png` by `scripts/make_icon.py`) |
