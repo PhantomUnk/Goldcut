@@ -64,6 +64,8 @@ const ICONS = {
   redo: '<path d="M21 7v6h-6"/><path d="M3 17a9 9 0 0 1 9-9 9 9 0 0 1 6 2.3L21 13"/>',
   grip: '<circle cx="9" cy="5" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="9" cy="19" r="1"/><circle cx="15" cy="5" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="15" cy="19" r="1"/>',
   swap: '<path d="M16 3l4 4-4 4"/><path d="M20 7H4"/><path d="M8 21l-4-4 4-4"/><path d="M4 17h16"/>',
+  expand: '<path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/>',
+  compress: '<path d="M8 3v3a2 2 0 0 1-2 2H3M21 8h-3a2 2 0 0 1-2-2V3M3 16h3a2 2 0 0 1 2 2v3M16 21v-3a2 2 0 0 1 2-2h3"/>',
 };
 
 function ic(name, size = 16) {
@@ -170,7 +172,7 @@ const I18N = {
     'ed.stat': 'В итоге: {clips} · {min} мин', 'ed.statBase': 'исходно: {clips} · {min} мин', 'ed.addedN': 'добавлено: {n}', 'ed.cutsN': 'разрезов: {n}',
     'ed.render': 'Пересобрать итог', 'ed.rendering': 'Пересборка…', 'ed.cancel': 'Отменить', 'ed.confirmTitle': 'Пересобрать итог?', 'ed.confirmText': 'Текущий final.mp4 сохранится как final.prev.mp4, новый соберётся из выбранных кусков. Снятые сцены будут сняты и в списке сцен видео.',
     'ed.reset': 'Сбросить к текущему итогу', 'ed.zoomIn': 'Приблизить', 'ed.zoomOut': 'Отдалить', 'ed.fit': 'Вписать', 'ed.cutBtn': 'Разрез (S)', 'ed.togglePart': 'Выкл/вкл кусок (Del)',
-    'ed.hint': 'Пробел: пуск · S: разрез · Del: выкл/вкл кусок под плейхедом · ←/→: разрезы и сцены · J/L: скорость · M: флажок · Ctrl+Z / Ctrl+Shift+Z: отмена / повтор',
+    'ed.hint': 'Пробел: пуск · S: разрез · Del: выкл/вкл кусок под плейхедом · ←/→: разрезы и сцены · J/L: скорость · M: флажок · Ctrl+~: во весь экран · Ctrl+Z / Ctrl+Shift+Z: отмена / повтор',
     'ed.speed': 'Скорость воспроизведения', 'ed.speedReset': 'Скорость (клик: сброс к 1x · J: медленнее · L: быстрее)', 'ed.speedSlower': 'Медленнее (J)', 'ed.speedFaster': 'Быстрее (L)',
     'ed.markBtn': 'Флажок', 'ed.markShort': 'Флажки', 'ed.markDefault': 'Флажок {n}', 'ed.markAddedToast': 'Флажок на {t} · клик по значку флажка для изменения',
     'ed.markLabel': 'Название флажка', 'ed.markColor': 'Цвет флажка', 'ed.markSave': 'Сохранить', 'ed.markDelete': 'Удалить', 'ed.markGo': 'Перейти',
@@ -181,6 +183,8 @@ const I18N = {
     'ed.addNoSrc': 'исходник недоступен', 'ed.addedTag': 'будет добавлена', 'ed.noCacheWarn': 'Клипы итога удалены из кэша, а исходники в корзине: пересборка невозможна.',
     'ed.done': 'Итог пересобран · частей: {n}, {min} мин', 'ed.err': 'Ошибка пересборки: {msg}', 'ed.cancelled': 'Пересборка отменена', 'ed.prevNote': 'прошлая версия: final.prev.mp4',
     'ed.waveLoading': 'Построение волны…', 'ed.waveError': 'Волновую форму загрузить не удалось', 'ed.videoLoading': 'Загрузка видео…', 'ed.videoError': 'Видео загрузить не удалось', 'ed.cutDone': 'Разрез сделан', 'ed.prevs': 'final.prev.mp4', 'ed.plus': '+{n} сцен', 'ed.offN': 'снято: {n}',
+    'tip.edFullscreen': 'Во весь экран (Ctrl+~)',
+    'tip.edExitFullscreen': 'Выйти из полноэкранного режима (Esc)',
     'tip.provider': 'От какого сервиса брать оценки сцен: DeepSeek, OpenAI, Anthropic, OpenRouter или свой OpenAI-совместимый.',
     'tip.baseUrl': 'Адрес API провайдера. Для стандартных провайдеров заполнен автоматически; для «Свой» укажите адрес целиком, обычно с /v1.',
     'tip.key': 'Для локального OpenAI-совместимого API ключ обычно не нужен. Если ключ задан, он хранится в .env рядом с приложением и отправляется выбранному провайдеру.',
@@ -343,7 +347,7 @@ const I18N = {
     'ed.stat': 'In result: {clips} · {min} min', 'ed.statBase': 'was: {clips} · {min} min', 'ed.addedN': 'added: {n}', 'ed.cutsN': 'cuts: {n}',
     'ed.render': 'Rebuild result', 'ed.rendering': 'Rebuilding…', 'ed.cancel': 'Cancel', 'ed.confirmTitle': 'Rebuild the result?', 'ed.confirmText': 'The current final.mp4 becomes final.prev.mp4; the new one is built from the selected pieces. Removed scenes are unchecked in the video scene list too.',
     'ed.reset': 'Reset to current result', 'ed.zoomIn': 'Zoom in', 'ed.zoomOut': 'Zoom out', 'ed.fit': 'Fit', 'ed.cutBtn': 'Cut (S)', 'ed.togglePart': 'Toggle piece (Del)',
-    'ed.hint': 'Space: play · S: cut · Del: toggle piece under playhead · ←/→: cuts & scenes · J/L: speed · M: marker · Ctrl+Z / Ctrl+Shift+Z: undo / redo',
+    'ed.hint': 'Space: play · S: cut · Del: toggle piece under playhead · ←/→: cuts & scenes · J/L: speed · M: marker · Ctrl+~: fullscreen · Ctrl+Z / Ctrl+Shift+Z: undo / redo',
     'ed.speed': 'Playback speed', 'ed.speedReset': 'Speed (click: reset to 1x · J: slower · L: faster)', 'ed.speedSlower': 'Slower (J)', 'ed.speedFaster': 'Faster (L)',
     'ed.markBtn': 'Marker', 'ed.markShort': 'Markers', 'ed.markDefault': 'Marker {n}', 'ed.markAddedToast': 'Marker at {t} · click the flag pin to edit',
     'ed.markLabel': 'Marker name', 'ed.markColor': 'Marker color', 'ed.markSave': 'Save', 'ed.markDelete': 'Delete', 'ed.markGo': 'Go to',
@@ -354,6 +358,8 @@ const I18N = {
     'ed.addNoSrc': 'source unavailable', 'ed.addedTag': 'will be added', 'ed.noCacheWarn': 'Result clips are gone from the cache and the sources are in the Recycle Bin: rebuild is not possible.',
     'ed.done': 'Result rebuilt · parts: {n}, {min} min', 'ed.err': 'Rebuild failed: {msg}', 'ed.cancelled': 'Rebuild cancelled', 'ed.prevNote': 'previous version: final.prev.mp4',
     'ed.waveLoading': 'Building waveform…', 'ed.waveError': 'Could not load waveform', 'ed.videoLoading': 'Loading video…', 'ed.videoError': 'Could not load video', 'ed.cutDone': 'Cut added', 'ed.prevs': 'final.prev.mp4', 'ed.plus': '+{n} scenes', 'ed.offN': 'removed: {n}',
+    'tip.edFullscreen': 'Fullscreen (Ctrl+~)',
+    'tip.edExitFullscreen': 'Exit fullscreen (Esc)',
     'tip.provider': 'Which service rates the scenes: DeepSeek, OpenAI, Anthropic, OpenRouter or a custom OpenAI-compatible one.',
     'tip.baseUrl': 'Provider API address. Pre-filled for standard providers; for Custom enter the full URL, usually with /v1.',
     'tip.key': 'A local OpenAI-compatible API usually needs no key. If set, the key is stored in .env next to the app and sent only to the selected provider.',
@@ -2549,6 +2555,8 @@ const ED = {
   drag: null,
   keyHandler: null,
   resizeHandler: null,
+  fsHandler: null,
+  fullscreen: false,
   batches: [],
   speed: 1,
   undoStack: [],
@@ -3513,18 +3521,63 @@ async function edCancelRender() {
   catch (e) { toast(e.message, 'error'); }
 }
 
+function edIsFullscreen() {
+  const wrap = $('.ed-video-wrap');
+  return !!wrap && (document.fullscreenElement === wrap || wrap.classList.contains('ed-fs-fallback'));
+}
+
+function edSyncFullscreenUI() {
+  const on = edIsFullscreen();
+  ED.fullscreen = on;
+  const btn = $('#ed-fullscreen');
+  if (btn) {
+    btn.innerHTML = ic(on ? 'compress' : 'expand');
+    const label = t(on ? 'tip.edExitFullscreen' : 'tip.edFullscreen');
+    btn.title = label;
+    btn.dataset.tip = label;
+    btn.classList.toggle('active', on);
+  }
+}
+
+function edExitFullscreen() {
+  const wrap = $('.ed-video-wrap');
+  if (wrap) wrap.classList.remove('ed-fs-fallback');
+  if (document.fullscreenElement && document.exitFullscreen) {
+    try {
+      const p = document.exitFullscreen();
+      if (p && p.catch) p.catch(() => {});
+    } catch (e) { /* ignore */ }
+  }
+  edSyncFullscreenUI();
+}
+
+async function edToggleFullscreen() {
+  if (route.name !== 'editor' || !ED.state) return;
+  if (edIsFullscreen()) { edExitFullscreen(); return; }
+  const wrap = $('.ed-video-wrap');
+  if (!wrap) return;
+  if (wrap.requestFullscreen && document.fullscreenEnabled) {
+    try { await wrap.requestFullscreen(); }
+    catch (e) { wrap.classList.add('ed-fs-fallback'); }
+  } else {
+    wrap.classList.add('ed-fs-fallback');
+  }
+  edSyncFullscreenUI();
+}
+
 function edKeyHandler(e) {
   if (route.name !== 'editor' || !ED.state) return;
   if (document.querySelector('.modal-backdrop')) return;
   const tag = (e.target && e.target.tagName || '').toLowerCase();
   if (tag === 'input' || tag === 'textarea' || tag === 'select' || (e.target && e.target.isContentEditable)) return;
   if (e.ctrlKey || e.metaKey) {
-    if (!e.altKey && e.code === 'KeyZ') { e.preventDefault(); if (e.shiftKey) edRedo(); else edUndo(); }
+    if (!e.altKey && e.code === 'Backquote') { e.preventDefault(); edToggleFullscreen(); }
+    else if (!e.altKey && e.code === 'KeyZ') { e.preventDefault(); if (e.shiftKey) edRedo(); else edUndo(); }
     else if (!e.altKey && e.code === 'KeyY') { e.preventDefault(); edRedo(); }
     return;
   }
   if (e.altKey) return;
-  if (e.code === 'Escape') { edCloseMarksPop(); return; }
+  if (e.code === 'Escape') { edCloseMarksPop(); if (ED.fullscreen) edExitFullscreen(); return; }
   if (e.code === 'Space') { e.preventDefault(); edTogglePlay(); }
   else if (e.code === 'KeyS') { e.preventDefault(); edCutAtPlayhead(); }
   else if (e.code === 'Delete' || e.code === 'Backspace') {
@@ -3589,6 +3642,7 @@ function edBindShell() {
   if (q('ed-undo')) q('ed-undo').onclick = edUndo;
   if (q('ed-redo')) q('ed-redo').onclick = edRedo;
   if (q('ed-mark')) q('ed-mark').onclick = edAddMarker;
+  if (q('ed-fullscreen')) q('ed-fullscreen').onclick = edToggleFullscreen;
   if (q('ed-marks-menu')) q('ed-marks-menu').onclick = (e) => { e.stopPropagation(); edToggleMarksPop(); };
   if (q('ed-marks-pop')) {
     q('ed-marks-pop').onclick = (e) => {
@@ -3712,6 +3766,9 @@ function edBindShell() {
   }
   ED.keyHandler = edKeyHandler;
   document.addEventListener('keydown', ED.keyHandler);
+  ED.fsHandler = () => edSyncFullscreenUI();
+  document.addEventListener('fullscreenchange', ED.fsHandler);
+  edSyncFullscreenUI();
   ED.resizeHandler = () => {
     if (route.name !== 'editor' || !ED.state) return;
     if (ED.pps < edMinPps() - 1e-6) edFitZoom(true);
@@ -3722,6 +3779,9 @@ function edBindShell() {
 
 function edLeave() {
   edStopPoll();
+  if (ED.fullscreen || document.fullscreenElement || (document.querySelector('.ed-video-wrap.ed-fs-fallback'))) edExitFullscreen();
+  if (ED.fsHandler) { document.removeEventListener('fullscreenchange', ED.fsHandler); ED.fsHandler = null; }
+  ED.fullscreen = false;
   ED.waveLoadId++;
   ED.waveLoading = false;
   ED.waveError = false;
@@ -3776,6 +3836,7 @@ async function renderEditor(batchId) {
               <button type="button" class="ed-sp-step" id="ed-faster" title="${esc(t('ed.speedFaster'))}">L</button>
             </div>
             <span class="ed-time mono" id="ed-time">0:00 / 0:00</span>
+            <button class="icon-btn" id="ed-fullscreen" title="${esc(t('tip.edFullscreen'))}" data-tip="${esc(t('tip.edFullscreen'))}">${ic('expand')}</button>
             <span class="flex1"></span>
             <div class="seg" id="ed-mode" data-tip="${esc(t('tip.edMode'))}"><button type="button" data-mode="final">${t('ed.modeFinal')}</button><button type="button" data-mode="draft">${t('ed.modeDraft')}</button></div>
           </div>
@@ -3856,7 +3917,7 @@ window.NR = {
     clips: ED.clips.map((c) => ({ i: c.i, uid: c.uid, start: c.final_start, dur: c.duration, title: c.title, on: edClipOn(c), parts: c.parts.map((p) => ({ a: p.a, b: p.b, on: p.on })) })),
     added: Array.from(ED.added), mode: ED.mode, pps: ED.pps, playhead: ED.playhead, total: ED.total, selected: ED.selected,
     wave: !!(ED.wave && ED.wave.peaks && ED.wave.peaks.length), waveLoading: ED.waveLoading,
-    speed: ED.speed, undoN: ED.undoStack.length, redoN: ED.redoStack.length,
+    speed: ED.speed, fullscreen: ED.fullscreen, undoN: ED.undoStack.length, redoN: ED.redoStack.length,
     markers: ED.markers.map((m) => ({ id: m.id, t: m.t, label: m.label, color: m.color })),
     cuts: ED.cutEls.length, addedBlocks: document.querySelectorAll('#ed-add-layer .ed-add-block').length,
     rendering: !!(ED.state && ED.state.rendering), note: ($('#ed-note') || {}).textContent || '',

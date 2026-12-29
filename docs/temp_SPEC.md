@@ -45,14 +45,14 @@ Status legend: `[ ]` todo, `[x]` done.
 - `edLeave()` cleans up fullscreen state/listeners.
 
 ### Implementation
-- [ ] `app/static/app.js`: editor HTML button `#ed-fullscreen` (near `#ed-time` / `#ed-mode`), icon in `ICONS` or inline svg.
-- [ ] `app/static/app.js`: `edToggleFullscreen()`/`edExitFullscreen()`, fullscreen state, `fullscreenchange` listener; keydown handler checks `e.ctrlKey && e.code === 'Backquote'` before returning early (and handles `Escape`).
-- [ ] `app/static/app.js`: i18n `ed.*` strings ru/en for tooltip.
-- [ ] `app/static/style.css`: fullscreen video wrapper styles, button active state, CSS fallback overlay class (CRLF-safe append).
-- [ ] `app/static/app.js`: `window.NR.ed()` exposes fullscreen flag if useful.
-- [ ] Docs: `docs/FRONTEND.md` (+ `ARCHITECTURE.md` if editor flows listed).
-- [ ] `scripts/check_project.py` passes.
-- [ ] Isolated/manual verification & commit 2.
+- [x] `app/static/app.js`: editor HTML button `#ed-fullscreen` (near `#ed-time` / `#ed-mode`), icon in `ICONS` or inline svg.
+- [x] `app/static/app.js`: `edToggleFullscreen()`/`edExitFullscreen()`, fullscreen state, `fullscreenchange` listener; keydown handler checks `e.ctrlKey && e.code === 'Backquote'` before returning early (and handles `Escape`).
+- [x] `app/static/app.js`: i18n `ed.*` strings ru/en for tooltip.
+- [x] `app/static/style.css`: fullscreen video wrapper styles, button active state, CSS fallback overlay class (CRLF-safe append).
+- [x] `app/static/app.js`: `window.NR.ed()` exposes fullscreen flag if useful.
+- [x] Docs: `docs/FRONTEND.md` (+ `ARCHITECTURE.md` if editor flows listed).
+- [x] `scripts/check_project.py` passes.
+- [x] Isolated/manual verification & commit 2.
 
 ---
 
@@ -115,7 +115,7 @@ Status legend: `[ ]` todo, `[x]` done.
 ## Progress log
 - [x] Baseline check passed at HEAD `1e5b4b6`.
 - [x] Feature 1 committed (parallel transcription up to 8, warning >3).
-- [ ] Feature 2 committed.
+- [x] Feature 2 committed (editor fullscreen + Ctrl+~).
 - [ ] Feature 3 committed.
 - [ ] Feature 4 committed.
 - [ ] Final docs/status update.
