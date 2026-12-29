@@ -180,7 +180,7 @@ const I18N = {
     'ed.parts': 'части', 'ed.partN': 'часть {n}', 'ed.busy': 'Пересборка сейчас недоступна: {reason}', 'ed.noScenesLeft': 'Не осталось ни одного куска итога',
     'ed.addNoSrc': 'исходник недоступен', 'ed.addedTag': 'будет добавлена', 'ed.noCacheWarn': 'Клипы итога удалены из кэша, а исходники в корзине: пересборка невозможна.',
     'ed.done': 'Итог пересобран · частей: {n}, {min} мин', 'ed.err': 'Ошибка пересборки: {msg}', 'ed.cancelled': 'Пересборка отменена', 'ed.prevNote': 'прошлая версия: final.prev.mp4',
-    'ed.waveLoading': 'волна…', 'ed.cutDone': 'Разрез сделан', 'ed.prevs': 'final.prev.mp4', 'ed.plus': '+{n} сцен', 'ed.offN': 'снято: {n}',
+    'ed.waveLoading': 'Построение волны…', 'ed.waveError': 'Волновую форму загрузить не удалось', 'ed.videoLoading': 'Загрузка видео…', 'ed.videoError': 'Видео загрузить не удалось', 'ed.cutDone': 'Разрез сделан', 'ed.prevs': 'final.prev.mp4', 'ed.plus': '+{n} сцен', 'ed.offN': 'снято: {n}',
     'tip.provider': 'От какого сервиса брать оценки сцен: DeepSeek, OpenAI, Anthropic, OpenRouter или свой OpenAI-совместимый.',
     'tip.baseUrl': 'Адрес API провайдера. Для стандартных провайдеров заполнен автоматически; для «Свой» укажите адрес целиком, обычно с /v1.',
     'tip.key': 'Для локального OpenAI-совместимого API ключ обычно не нужен. Если ключ задан, он хранится в .env рядом с приложением и отправляется выбранному провайдеру.',
@@ -353,7 +353,7 @@ const I18N = {
     'ed.parts': 'parts', 'ed.partN': 'part {n}', 'ed.busy': 'Rebuild is unavailable now: {reason}', 'ed.noScenesLeft': 'No result pieces left',
     'ed.addNoSrc': 'source unavailable', 'ed.addedTag': 'will be added', 'ed.noCacheWarn': 'Result clips are gone from the cache and the sources are in the Recycle Bin: rebuild is not possible.',
     'ed.done': 'Result rebuilt · parts: {n}, {min} min', 'ed.err': 'Rebuild failed: {msg}', 'ed.cancelled': 'Rebuild cancelled', 'ed.prevNote': 'previous version: final.prev.mp4',
-    'ed.waveLoading': 'waveform…', 'ed.cutDone': 'Cut added', 'ed.prevs': 'final.prev.mp4', 'ed.plus': '+{n} scenes', 'ed.offN': 'removed: {n}',
+    'ed.waveLoading': 'Building waveform…', 'ed.waveError': 'Could not load waveform', 'ed.videoLoading': 'Loading video…', 'ed.videoError': 'Could not load video', 'ed.cutDone': 'Cut added', 'ed.prevs': 'final.prev.mp4', 'ed.plus': '+{n} scenes', 'ed.offN': 'removed: {n}',
     'tip.provider': 'Which service rates the scenes: DeepSeek, OpenAI, Anthropic, OpenRouter or a custom OpenAI-compatible one.',
     'tip.baseUrl': 'Provider API address. Pre-filled for standard providers; for Custom enter the full URL, usually with /v1.',
     'tip.key': 'A local OpenAI-compatible API usually needs no key. If set, the key is stored in .env next to the app and sent only to the selected provider.',
@@ -2529,6 +2529,10 @@ const ED = {
   wave: null,
   waveTop: 0,
   waveLoading: false,
+  waveError: false,
+  waveLoadId: 0,
+  videoLoading: false,
+  videoError: false,
   playing: false,
   raf: null,
   renderPoll: null,
@@ -2552,6 +2556,25 @@ const ED = {
 
 const ED_SPEEDS = [0.25, 0.5, 0.75, 1, 2, 2.5, 3, 4];
 const ED_MARK_COLORS = ['#f5c542', '#ef6b5b', '#4cc38a', '#5aa2f7', '#d98fc7'];
+
+function edUpdateLoadingUI() {
+  const videoEl = $('#ed-video-loading');
+  if (videoEl) {
+    const shown = ED.videoLoading || ED.videoError;
+    videoEl.classList.toggle('hidden', !shown);
+    const spinner = $('.ed-loading-spinner', videoEl);
+    if (spinner) spinner.classList.toggle('hidden', ED.videoError);
+    setText('#ed-video-loading-text', ED.videoError ? t('ed.videoError') : t('ed.videoLoading'));
+  }
+  const waveEl = $('#ed-wave-loading');
+  if (waveEl) {
+    const shown = ED.waveLoading || ED.waveError;
+    waveEl.classList.toggle('hidden', !shown);
+    const spinner = $('.ed-loading-spinner', waveEl);
+    if (spinner) spinner.classList.toggle('hidden', ED.waveError);
+    setText('#ed-wave-loading-text', ED.waveError ? t('ed.waveError') : t('ed.waveLoading'));
+  }
+}
 
 function edModelFromState(st) {
   return (st.clips || []).map((c, i) => ({
@@ -3137,15 +3160,7 @@ function edDrawWave() {
   const col = (cs.getPropertyValue('--muted') || '#888').trim() || '#888';
   const peaks = ED.wave && ED.wave.peaks;
   const step = (ED.wave && ED.wave.step) || 0.1;
-  if (!peaks || !peaks.length) {
-    if (ED.waveLoading) {
-      ctx.fillStyle = col;
-      ctx.font = '11px "Segoe UI", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(t('ed.waveLoading'), w / 2, mid + 4);
-    }
-    return;
-  }
+  if (!peaks || !peaks.length) return;
   const scroll = sc.scrollLeft;
   const pps = ED.pps;
   const totalP = peaks.length;
@@ -3204,20 +3219,28 @@ function edZoomBy(factor) {
 }
 
 async function edLoadWave(bid) {
+  const loadId = ++ED.waveLoadId;
   ED.wave = null;
   ED.waveLoading = true;
+  ED.waveError = false;
+  edUpdateLoadingUI();
   edDrawWave();
+  let failed = false;
   try {
     const data = await api('GET', `/api/batches/${bid}/editor/wave?t=${ED.thumbsT}`);
-    if (ED.batchId === bid && data && data.peaks) {
+    if (ED.batchId === bid && loadId === ED.waveLoadId && data && data.peaks && data.peaks.length) {
       let top = 0;
       for (const p of data.peaks) { if (p > top) top = p; }
       ED.wave = data;
       ED.waveTop = Math.max(24, Math.min(255, Math.round(top * 1.15)));
-    }
-  } catch (e) { /* ignore */ }
-  ED.waveLoading = false;
-  if (ED.batchId === bid) edDrawWave();
+    } else if (ED.batchId === bid && loadId === ED.waveLoadId) failed = true;
+  } catch (e) { failed = true; }
+  if (ED.batchId === bid && loadId === ED.waveLoadId) {
+    ED.waveLoading = false;
+    ED.waveError = failed;
+    edUpdateLoadingUI();
+    edDrawWave();
+  }
 }
 
 function edAfterChange() {
@@ -3394,6 +3417,10 @@ function edApplyState(st) {
   ED.wave = null;
   ED.waveTop = 0;
   ED.waveLoading = false;
+  ED.waveError = false;
+  ED.videoLoading = true;
+  ED.videoError = false;
+  edUpdateLoadingUI();
   edLoadMarkers(ED.batchId);
   edRecompute();
   edCloseMarksPop();
@@ -3508,6 +3535,21 @@ function edKeyHandler(e) {
 function edBindShell() {
   const v = edVideo();
   if (v) {
+    v.addEventListener('loadstart', () => {
+      ED.videoLoading = true;
+      ED.videoError = false;
+      edUpdateLoadingUI();
+    });
+    v.addEventListener('loadeddata', () => {
+      ED.videoLoading = false;
+      ED.videoError = false;
+      edUpdateLoadingUI();
+    });
+    v.addEventListener('error', () => {
+      ED.videoLoading = false;
+      ED.videoError = true;
+      edUpdateLoadingUI();
+    });
     v.addEventListener('play', () => {
       ED.playing = true;
       edSyncPlayBtn();
@@ -3675,6 +3717,11 @@ function edBindShell() {
 
 function edLeave() {
   edStopPoll();
+  ED.waveLoadId++;
+  ED.waveLoading = false;
+  ED.waveError = false;
+  ED.videoLoading = false;
+  ED.videoError = false;
   edCloseMarksPop();
   clearTimeout(ED._speedHudT);
   if (ED.raf) { cancelAnimationFrame(ED.raf); ED.raf = null; }
@@ -3713,7 +3760,7 @@ async function renderEditor(batchId) {
     ${hasAny ? `<div id="ed-main">
       <div class="ed-stage">
         <div class="ed-player-col">
-          <div class="ed-video-wrap"><video id="ed-video" playsinline preload="metadata"></video><div class="ed-speed-hud hidden" id="ed-speed-hud"></div></div>
+          <div class="ed-video-wrap"><video id="ed-video" playsinline preload="metadata"></video><div class="ed-video-loading hidden" id="ed-video-loading" role="status" aria-live="polite"><span class="ed-loading-spinner"></span><span id="ed-video-loading-text"></span></div><div class="ed-speed-hud hidden" id="ed-speed-hud"></div></div>
           <div class="ed-controls">
             <button class="icon-btn" id="ed-prev" title="${esc(t('ed.prev'))}">${ic('skipBack')}</button>
             <button class="btn primary sm ed-play" id="ed-play" title="${esc(t('ed.play'))}">${ic('play', 15)}</button>
@@ -3761,6 +3808,7 @@ async function renderEditor(batchId) {
             </div>
           </div>
           <canvas id="ed-wave" class="ed-wave-canvas"></canvas>
+          <div class="ed-wave-loading hidden" id="ed-wave-loading" role="status" aria-live="polite"><span class="ed-loading-spinner"></span><span id="ed-wave-loading-text"></span></div>
         </div>
         <div class="ed-hint">${t('ed.hint')}</div>
       </div>
