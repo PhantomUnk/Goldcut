@@ -35,11 +35,11 @@ def save_cache(file_id: int, cache: dict):
         pass
 
 
-def load_transcripts(file_id: int, mode: str) -> list:
+def load_transcripts(file_id: int, f: dict = None) -> list:
     wd = batches.workdir(file_id)
-    files = [("Я", "transcript_voice1.json"), ("Друг", "transcript_voice2.json")] if mode == "full3" else [("Голос", "transcript.json")]
+    f = f or db.query_one("SELECT * FROM files WHERE id=?", (file_id,)) or {}
     out = []
-    for speaker, name in files:
+    for speaker, name in batches.transcript_specs(f):
         p = wd / name
         if p.exists():
             try:
@@ -80,11 +80,11 @@ def normalize_type(value: str) -> str:
     return _TYPE_ALIASES.get(v, "unclear")
 
 
-PROMPT_VERSION = 5
+PROMPT_VERSION = 6
 
 
 def default_system_prompt() -> str:
-    return """Ты монтажёр нарезки лучших моментов для компании друзей. Это не публичный YouTube-канал, а ролик для пересмотра компанией: нужны моменты, которые хочется пересматривать и пересылать друг другу. На входе сцены из расшифровки речи с таймкодами: «Я» — автор записи, «Друг» — собеседник в Дискорде, «Голос» — единственная дорожка речи. Экрана и игрового звука ты не видишь, судишь только по разговору и смыслу.
+    return """Ты монтажёр нарезки лучших моментов для компании друзей. Это не публичный YouTube-канал, а ролик для пересмотра компанией: нужны моменты, которые хочется пересматривать и пересылать друг другу. На входе сцены из расшифровки речи с таймкодами: «Я» — автор записи, «Друг» — собеседник в Дискорде, «Голос» — единственная дорожка речи, «Голос 1», «Голос 2»... — несколько дорожек речи (например, микрофон и Дискорд). Экрана и игрового звука ты не видишь, судишь только по разговору и смыслу.
 
 Шкала 0-10. Главное: разбрасывай оценки, не ставь всем подряд 5-7. Ориентир распределения: примерно половина сцен заслуживает 0-4, обычная живая игра 5-6, действительно хорошие моменты 7-8, а 9-10 редкие топ-моменты сессии (их должно быть мало).
 - 9-10: момент, который вспоминают через месяц: истерический смех всей компании, безумное совпадение, эпичный клатч или фейл, фраза-легенда.
@@ -385,7 +385,7 @@ def rate_file(file_id: int, force: bool = False, progress_cb=None, cancel_event=
     cfg = get_rating_cfg()
     sys_prompt = get_system_prompt()
     p_hash = _prompt_hash(sys_prompt)
-    transcripts = load_transcripts(file_id, dbf.get("mode") or "simple")
+    transcripts = load_transcripts(file_id, dbf)
     texts = [scene_text(sc["start_sec"], sc["end_sec"], transcripts) for sc in scs]
     cache = load_cache(file_id)
     keys = [scene_key(creds["model"], t, p_hash) for t in texts]
@@ -459,7 +459,7 @@ def apply_cached_ratings(file_id: int, cancel_event=None):
         return
     creds = settings.llm_config()
     p_hash = _prompt_hash(get_system_prompt())
-    transcripts = load_transcripts(file_id, dbf.get("mode") or "simple")
+    transcripts = load_transcripts(file_id, dbf)
     media.check_cancel(cancel_event)
     strength = float((settings.get_app_settings().get("features") or {}).get("strength", 2.0) or 0.0)
     with db.tx() as c:

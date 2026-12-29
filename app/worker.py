@@ -9,7 +9,7 @@ import traceback
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from . import db, editor, features as feat_mod, media, notify, paths, pipeline, rating, scenes as scenes_mod, settings, transcribe
+from . import batches, db, editor, features as feat_mod, media, notify, paths, pipeline, rating, scenes as scenes_mod, settings, transcribe
 from .batches import refresh_batch_status
 
 
@@ -269,7 +269,8 @@ class Worker:
             src = Path(f["path"])
             if not src.is_file():
                 raise media.MediaError(f"Исходник не найден: {src}")
-            sig = {"size": src.stat().st_size, "mtime": src.stat().st_mtime}
+
+            st = src.stat()
             sig_path = wd / "signature.json"
             old = None
             if sig_path.exists():
@@ -277,28 +278,65 @@ class Worker:
                     old = json.loads(sig_path.read_text("utf-8"))
                 except Exception:
                     old = None
-            if old != sig:
+            if not isinstance(old, dict) or old.get("size") != st.st_size or abs(float(old.get("mtime") or 0) - st.st_mtime) > 0.001:
                 for p in wd.iterdir():
                     if p.is_file():
                         p.unlink()
-                sig_path.write_text(json.dumps(sig), "utf-8")
+                old = None
 
             # 1) probe
             probe_path = wd / "probe.json"
+            info = {}
             if probe_path.exists():
-                info = json.loads(probe_path.read_text("utf-8"))
-            else:
+                try:
+                    info = json.loads(probe_path.read_text("utf-8"))
+                except Exception:
+                    info = {}
+                if not info.get("audio_meta"):
+                    info = {}
+            if not info:
                 info = media.probe(src, cancel_event=cancel)
                 probe_path.write_text(json.dumps(info, ensure_ascii=False), "utf-8")
             n_audio = int(info.get("audio_tracks") or 0)
             if n_audio < 1:
                 raise media.MediaError("В файле нет аудиодорожек · нарезка по речи невозможна")
-            mode = "full3" if n_audio >= 3 else "simple"
-            db.execute(
-                "UPDATE files SET duration=?, fps=?, width=?, height=?, audio_tracks=?, mode=? WHERE id=?",
-                (info["duration"], info["fps"], info["width"], info["height"], n_audio, mode, file_id),
+            tracks_meta = info.get("audio_meta") or [{"index": i} for i in range(n_audio)]
+            roles = batches.file_roles({**f, "audio_tracks": n_audio, "tracks_json": json.dumps(tracks_meta, ensure_ascii=False)})
+            if "voice" not in roles:
+                raise media.MediaError("Не назначена дорожка «Голос» · анализ невозможен")
+            bset = settings.batch_settings(batch)
+            gains = batches.file_gains(
+                {**f, "audio_tracks": n_audio},
+                fallback=(bset.get("sound") or {}).get("gains_db"),
             )
-            f.update({"duration": info["duration"], "mode": mode, "name": f["name"]})
+            role_fp = ",".join(roles)
+            sig = {"size": st.st_size, "mtime": st.st_mtime, "roles": role_fp}
+            if old != sig:
+                for p in wd.iterdir():
+                    if p.is_file() and p.name != "probe.json":
+                        p.unlink()
+                sig_path.write_text(json.dumps(sig), "utf-8")
+            mode = "roles"
+            db.execute(
+                "UPDATE files SET duration=?, fps=?, width=?, height=?, audio_tracks=?, tracks_json=?, roles_json=?, gains_json=?, mode=? WHERE id=?",
+                (
+                    info["duration"], info["fps"], info["width"], info["height"], n_audio,
+                    json.dumps(tracks_meta, ensure_ascii=False),
+                    json.dumps(roles, ensure_ascii=False),
+                    json.dumps(gains, ensure_ascii=False),
+                    mode, file_id,
+                ),
+            )
+            f.update(
+                {
+                    "duration": info["duration"], "fps": info["fps"], "width": info["width"], "height": info["height"],
+                    "audio_tracks": n_audio, "tracks_json": json.dumps(tracks_meta, ensure_ascii=False),
+                    "roles_json": json.dumps(roles, ensure_ascii=False), "gains_json": json.dumps(gains, ensure_ascii=False),
+                    "mode": mode, "name": f["name"],
+                }
+            )
+            voice_idxs = [i for i, r in enumerate(roles) if r == "voice"]
+            app_idxs = [i for i, r in enumerate(roles) if r == "app"]
 
             app_s = settings.get_app_settings()
             whisper_model = app_s.get("whisper_model") or "large-v3-turbo"
@@ -317,31 +355,25 @@ class Worker:
             # 2) аудио для анализа
             media.check_cancel(cancel)
             progress("audio", 3, "Подготовка аудио")
-            if mode == "full3":
-                wavs = [wd / "voice1.wav", wd / "voice2.wav"]
-                for i, w in enumerate(wavs):
-                    media.check_cancel(cancel)
-                    if not w.exists():
-                        media.extract_wav(src, i, w, cancel_event=cancel)
-                game_wav = wd / "game.wav"
-                if not game_wav.exists() and int(info.get("audio_tracks") or 0) >= 3:
-                    try:
-                        media.extract_wav(src, 2, game_wav, cancel_event=cancel)
-                    except media.Cancelled:
-                        raise
-                    except Exception:
-                        pass
-            else:
-                wavs = [wd / "analysis.wav"]
-                if not wavs[0].exists():
-                    media.extract_mix_wav(src, n_audio, wavs[0], cancel_event=cancel)
+            wavs = []
+            for i in voice_idxs:
+                media.check_cancel(cancel)
+                w = wd / f"voice_{i}.wav"
+                if not w.exists():
+                    media.extract_wav(src, i, w, cancel_event=cancel)
+                wavs.append(w)
+            game_wav = wd / "game.wav"
+            if app_idxs and not game_wav.exists():
+                try:
+                    media.extract_mix_indices_wav(src, app_idxs, game_wav, cancel_event=cancel)
+                except media.Cancelled:
+                    raise
+                except Exception:
+                    pass
 
             # 3) транскрипция
             progress("transcribe", 8, "Загрузка модели распознавания речи")
-            if mode == "full3":
-                names = ["transcript_voice1.json", "transcript_voice2.json"]
-            else:
-                names = ["transcript.json"]
+            names = [f"transcript_v{i}.json" for i in voice_idxs]
             transcripts = []
             for i, (wav, name) in enumerate(zip(wavs, names)):
                 media.check_cancel(cancel)
@@ -384,7 +416,7 @@ class Worker:
             feat_enabled = bool(fcfg.get("enabled", True))
             game_db = None
             gep = wd / "game_env.json"
-            if mode == "full3" and (wd / "game.wav").exists():
+            if app_idxs and (wd / "game.wav").exists():
                 if gep.exists():
                     try:
                         game_db = json.loads(gep.read_text("utf-8")).get("db")
@@ -435,7 +467,7 @@ class Worker:
                 pad_after=sp["pad_after"],
             )
             segs = [sg for tr_ in transcripts for sg in (tr_.get("segments") or [])]
-            _speakers = ["Я", "Друг"] if mode == "full3" else ["Голос"]
+            _speakers = batches.voice_labels(roles)
             tr_pairs = [(spk, tr_.get("segments") or []) for spk, tr_ in zip(_speakers, transcripts)]
             scene_list = scenes_mod.adjust_boundaries(
                 scene_list, [(float(x.get("start", 0)), float(x.get("end", 0))) for x in segs], info["duration"]
@@ -733,12 +765,13 @@ class Worker:
 
     # ---------- сборка итога ----------
 
-    def _file_lufs(self, f: dict, cancel_event=None) -> dict:
+    def _file_lufs(self, f: dict, tracks=None, cancel_event=None) -> dict:
         media.check_cancel(cancel_event)
+        tracks = list(tracks) if tracks is not None else batches.active_tracks(f)
         wd = pipeline.workdir(f["id"])
         wd.mkdir(parents=True, exist_ok=True)
         p = wd / "lufs.json"
-        sig = f"{f['size']}:{f['mtime']}"
+        sig = f"{f['size']}:{f['mtime']}:{','.join(str(i) for i in tracks)}"
         data = {}
         if p.exists():
             try:
@@ -747,15 +780,29 @@ class Worker:
                 data = {}
         if data.get("sig") != sig:
             data = {"sig": sig, "lufs": {}}
-            mode = f.get("mode") or ("full3" if int(f.get("audio_tracks") or 0) >= 3 else "simple")
-            tracks = 3 if mode == "full3" else int(f.get("audio_tracks") or 1)
-            tracks = min(tracks, int(f.get("audio_tracks") or tracks))
-            for i in range(tracks):
+            for i in tracks:
                 media.check_cancel(cancel_event)
                 data["lufs"][str(i)] = media.measure_lufs(f["path"], i, cancel_event=cancel_event)
             media.check_cancel(cancel_event)
             p.write_text(json.dumps(data, ensure_ascii=False), "utf-8")
         return data.get("lufs") or {}
+
+    def _file_audio_args(self, f: dict, lufs: dict, fallback_gains, game_offset: float):
+        roles = batches.file_roles(f)
+        if "voice" not in roles:
+            raise media.MediaError(f"Файл «{f.get('name') or f.get('id')}»: не назначена дорожка «Голос»")
+        tracks = [i for i, r in enumerate(roles) if r in ("voice", "app")]
+        sliders = batches.file_gains(f, fallback=fallback_gains)
+        gains = []
+        for i in tracks:
+            m = lufs.get(str(i))
+            if m is None or m < -60:
+                gains.append(0.0)
+            else:
+                target = -20.0 if roles[i] == "voice" else -20.0 - game_offset
+                g = target - m + (sliders[i] if i < len(sliders) else 0.0)
+                gains.append(max(-30.0, min(30.0, g)))
+        return roles, tracks, gains, sliders
 
     def _batch_output_dir(self, b: dict, batch_id: int) -> Path:
         if b.get("output_dir"):
@@ -834,8 +881,7 @@ class Worker:
 
             bset = settings.batch_settings(b)
             sound = bset["sound"]
-            sliders = [float(x) for x in (sound.get("gains_db") or [0, 0, 0])]
-            sliders += [0.0] * (8 - len(sliders))
+            fallback_gains = [float(x) for x in (sound.get("gains_db") or [])]
             fade = float(sound.get("fade_seconds") if sound.get("fade_seconds") is not None else 0.1)
             game_offset = float(sound.get("game_offset_db") if sound.get("game_offset_db") is not None else 8.0)
             norm_i = float(sound.get("loudnorm_i") if sound.get("loudnorm_i") is not None else -16.0)
@@ -863,7 +909,10 @@ class Worker:
             lufs_by_file = {}
             for f in ready:
                 if any(ff["id"] == f["id"] for ff, _ in plan):
-                    lufs_by_file[f["id"]] = self._file_lufs(f, cancel)
+                    active = batches.active_tracks(f)
+                    if "voice" not in batches.file_roles(f):
+                        raise media.MediaError(f"Файл «{f['name']}»: не назначена дорожка «Голос»")
+                    lufs_by_file[f["id"]] = self._file_lufs(f, active, cancel)
 
             total = len(plan)
             v_items, a_items, clips_meta = [], [], []
@@ -883,21 +932,8 @@ class Worker:
                 fps = ref_fps if mixed else float(f.get("fps") or ref_fps)
                 n = max(1, round((c["end"] - c["start"]) * fps))
                 dur = n / fps
-                mode = f.get("mode") or ("full3" if int(f.get("audio_tracks") or 0) >= 3 else "simple")
-                ntr = 3 if mode == "full3" else int(f.get("audio_tracks") or 1)
                 lufs = lufs_by_file.get(f["id"], {})
-                if mode == "full3":
-                    targets = [-20.0, -20.0, -20.0 - game_offset]
-                else:
-                    targets = [-20.0] + [-20.0 - game_offset] * 7
-                gains = []
-                for i in range(ntr):
-                    m = lufs.get(str(i))
-                    if m is None or m < -60:
-                        gains.append(0.0)
-                    else:
-                        g = targets[i] - m + sliders[i]
-                        gains.append(max(-30.0, min(30.0, g)))
+                roles, tracks, gains, _sliders = self._file_audio_args(f, lufs, fallback_gains, game_offset)
                 color_tags = None
                 try:
                     color_tags = json.loads((pipeline.workdir(f["id"]) / "probe.json").read_text("utf-8")).get("color_tags")
@@ -909,7 +945,7 @@ class Worker:
                         f"scale={ref_w}:{ref_h}:force_original_aspect_ratio=decrease,"
                         f"pad={ref_w}:{ref_h}:(ow-iw)/2:(oh-ih)/2,fps={ref_fps:.6f}"
                     )
-                key = editor.make_clip_sig(f, c["start"], c["end"], fps, cq, encoder, fade, gains, mode, vf, color_tags, rcfg)
+                key = editor.make_clip_sig(f, c["start"], c["end"], fps, cq, encoder, fade, gains, tracks, vf, color_tags, rcfg)
                 v_cached = editor.clip_file(batch_id, key, "v")
                 w_cached = editor.clip_file(batch_id, key, "a")
                 if not (
@@ -926,7 +962,7 @@ class Worker:
                         )
 
                     media.render_clip(
-                        f["path"], c["start"], c["end"], fps, n, gains, ntr, mode, cq, v, w, fade,
+                        f["path"], c["start"], c["end"], fps, n, tracks, gains, cq, v, w, fade,
                         encoder, color_tags, vf, clip_progress, cancel, rcfg,
                     )
                     media.check_cancel(cancel)
@@ -1012,7 +1048,7 @@ class Worker:
                     "loudnorm_i": norm_i,
                     "render": {k: rcfg.get(k) for k in ("nvenc_preset", "lookahead", "maxrate", "bufsize")},
                     "sound": {
-                        "gains_db": sliders[:3],
+                        "gains_db": fallback_gains,
                         "fade_seconds": fade,
                         "game_offset_db": game_offset,
                         "loudnorm_i": norm_i,
@@ -1108,9 +1144,12 @@ class Worker:
             params = dict(meta.get("params") or {})
             app_s = settings.get_app_settings()
             bset = settings.batch_settings(b)
-            sound = dict(params.get("sound") or bset.get("sound") or {})
-            sliders = [float(x) for x in (sound.get("gains_db") or [0, 0, 0])]
-            sliders += [0.0] * (8 - len(sliders))
+            bsound = dict(bset.get("sound") or {})
+            sound = dict(params.get("sound") or {})
+            for k, v in bsound.items():
+                if sound.get(k) is None:
+                    sound[k] = v
+            fallback_gains = [float(x) for x in (sound.get("gains_db") or [])]
             fade = float(sound.get("fade_seconds") if sound.get("fade_seconds") is not None else 0.1)
             game_offset = float(sound.get("game_offset_db") if sound.get("game_offset_db") is not None else 8.0)
             norm_i = float(
@@ -1151,18 +1190,10 @@ class Worker:
                     return False
 
             def file_gains(f):
-                mode = f.get("mode") or ("full3" if int(f.get("audio_tracks") or 0) >= 3 else "simple")
-                ntr = 3 if mode == "full3" else int(f.get("audio_tracks") or 1)
-                lufs = self._file_lufs(f, cancel)
-                targets = [-20.0, -20.0, -20.0 - game_offset] if mode == "full3" else [-20.0] + [-20.0 - game_offset] * 7
-                gains = []
-                for i in range(ntr):
-                    m = lufs.get(str(i))
-                    if m is None or m < -60:
-                        gains.append(0.0)
-                    else:
-                        gains.append(max(-30.0, min(30.0, targets[i] - m + sliders[i])))
-                return gains, ntr, mode
+                tracks = batches.active_tracks(f)
+                lufs = self._file_lufs(f, tracks, cancel)
+                _roles, tracks, gains, _sliders = self._file_audio_args(f, lufs, fallback_gains, game_offset)
+                return tracks, gains
 
             def clip_vf(f):
                 if not mixed:
@@ -1181,10 +1212,10 @@ class Worker:
             def ensure_cached(f, start, end):
                 """(key, v, a, duration): клип из кэша или нарезка из исходника."""
                 media.check_cancel(cancel)
-                gains, ntr, mode = file_gains(f)
+                tracks, gains = file_gains(f)
                 vf = clip_vf(f)
                 n = max(1, round((float(end) - float(start)) * ref_fps))
-                key = editor.make_clip_sig(f, start, end, ref_fps, cq, encoder, fade, gains, mode, vf, color_tags_of(f), rcfg)
+                key = editor.make_clip_sig(f, start, end, ref_fps, cq, encoder, fade, gains, tracks, vf, color_tags_of(f), rcfg)
                 v = editor.clip_file(batch_id, key, "v")
                 a = editor.clip_file(batch_id, key, "a")
                 if not (v.exists() and a.exists() and v.stat().st_size > 0 and a.stat().st_size > 0):
@@ -1193,7 +1224,7 @@ class Worker:
                     tv = tmp / f"src_{key}_v.mp4"
                     ta = tmp / f"src_{key}_a.wav"
                     media.render_clip(
-                        f["path"], start, end, ref_fps, n, gains, ntr, mode, cq, tv, ta, fade,
+                        f["path"], start, end, ref_fps, n, tracks, gains, cq, tv, ta, fade,
                         encoder, color_tags_of(f), vf, None, cancel, rcfg,
                     )
                     media.check_cancel(cancel)
@@ -1434,7 +1465,7 @@ class Worker:
                 "loudnorm_i": norm_i,
                 "render": rcfg,
                 "sound": {
-                    "gains_db": sliders[:3],
+                    "gains_db": fallback_gains,
                     "fade_seconds": fade,
                     "game_offset_db": game_offset,
                     "loudnorm_i": norm_i,

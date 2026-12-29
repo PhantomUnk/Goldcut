@@ -39,9 +39,12 @@ Connection rules in `app/db.py`:
 | `path` | TEXT NN | Absolute source video path (owner source — never moved/copied by app) |
 | `name` | TEXT NN | Filename with extension (`Path(path).name`) |
 | `size` | INTEGER NN `0`, `mtime` REAL NN `0` | Source size in bytes & mtime at insert; used for change/cache validation |
-| `duration` | REAL NULL, `fps` REAL NULL, `width`/`height` INTEGER NULL, `audio_tracks` INTEGER NULL | Populated by ffprobe during worker analysis |
-| `mode` | TEXT NULL | `full3` (3-track recording: mic/Discord/game) or `simple` (1–2 tracks) |
-| `status` | TEXT NN `'pending'` | `pending` → `analyzing` → `ready`, `error` or `cancelled` (interrupted `analyzing` reset to `pending` on restart; if `stage='rate'` it is re-queued as a `rate` job instead of full `analyze`). User cancel during full analysis marks pending/analyzing files `cancelled` and clears their scenes; retry starts them again from cached workdir files. Cancel of rating-only returns files to `ready` |
+| `duration` | REAL NULL, `fps` REAL NULL, `width`/`height` INTEGER NULL, `audio_tracks` INTEGER NULL | Populated by synchronous ffprobe in `add_files` (and refreshed by worker `analyze_file`) |
+| `tracks_json` | TEXT NN `'[]'` | Migration-added: probed audio track metadata list (`index`, `codec`, `channels`, `channel_layout`, `language`, `title`, `bit_rate`), aligned with track ordinal `0..n-1` |
+| `roles_json` | TEXT NN `'[]'` | Migration-added: per-track roles aligned with `tracks_json`: `voice` (transcribed, in mix), `app` (mix only, quieter by `game_offset_db`), `ignore` (excluded from analysis/features/render). Missing/invalid JSON derives roles from legacy `mode`: `full3` → 0,1 Voice + 2 App; other/legacy → default (track 0 Voice, rest App) |
+| `gains_json` | TEXT NN `'[]'` | Migration-added: per-track gain sliders in dB (clamped ±12 in UI/API), aligned with tracks |
+| `mode` | TEXT NULL | Legacy marker: `full3` (mic/Discord/game) or `simple`; new analyses store `roles` (roles drive everything, old rows are not migrated) |
+| `status` | TEXT NN `'pending'` | `configured` → `pending` → `analyzing` → `ready`, `error` or `cancelled`. `configured` = added/probed and waiting for manual «Начать анализ» (`recover` never starts it). Interrupted `analyzing` reset to `pending` on restart; if `stage='rate'` it is re-queued as a `rate` job instead of full `analyze`. User cancel during full analysis marks pending/analyzing files `cancelled` and clears their scenes; retry starts them again from cached workdir files. Cancel of rating-only returns files to `ready` |
 | `stage`, `stage_detail`, `progress` | stage text, detail text (`_ensure_columns`), 0–100 float | Per-file analysis stage shown in UI |
 | `error` | TEXT NULL | Fatal analysis error |
 | `rating_error` | TEXT NULL | Non-fatal LLM rating error (file still becomes `ready` with `score=NULL` scenes) |
@@ -70,14 +73,14 @@ Connection rules in `app/db.py`:
 
 ### Batch status state machine
 
-- `refresh_batch_status(batch_id)` in `batches.py` derives status from `files` statuses **only if** current batch status is not `rendering` and not `archived`: no files → `draft`; any file `pending` or `analyzing` → `analyzing`; otherwise → `review`. (So adding files to a `done` batch temporarily sets `analyzing`, and once files finish it goes back to `review` with `stale: true` output meta until re-rendered.)
+- `refresh_batch_status(batch_id)` in `batches.py` derives status from `files` statuses **only if** current batch status is not `rendering` and not `archived`: no files → `draft`; any file `pending` or `analyzing` → `analyzing`; all files `configured` → `draft`; otherwise → `review`. (`configured` files alone keep the batch in `draft` and are never auto-started on restart; once files are analyzed or retried it becomes `review` with `stale: true` output meta until re-rendered.)
 - `render` / `editor_render` jobs set `status='rendering'`. Success → `done` (or editor rebuild restores/sets `done` and resets `uploaded_at`/`upload_url`/`status='uploaded'` to `done`). Cancel/error → restores `review`/previous status (editor job saves `prev` in job payload; render restores `review`). `mark_uploaded` → `uploaded`; `cleanup_batch` → `archived`. Deleting a batch is allowed while `analyzing`/`rendering`: worker tokens are cancelled first and in-flight jobs skip DB writes / log / notification when rows are gone.
 
 ## 2. App settings JSON (`settings` row `key='app'`)
 
 Built by `settings.default_app_settings()`, deep-merged with stored JSON (`_deep_merge`), then `_migrate_settings`:
 - Identity/UI: `settings_version` (currently `3`), `theme` (`ember`), `layout` (`console` — one of `stack`, `console`, `film`), `ui_language` (`auto` resolved to `ru`/`en` from Windows UI language on first run, then `ru` or `en`), `ui_scale` (`1.0`), `window` (`{w:1020, h:680}`).
-- LLM: `llm_provider` (`deepseek` | `openai` | `anthropic` | `openrouter` | `custom` — see `settings.LLM_PROVIDERS`), `llm_model`, `llm_base_url`, `prompt_system` (`""` = built-in prompt v5; cleaned by `clean_custom_prompt` if SHA1 matches legacy v3/v4 defaults). The custom OpenAI-compatible provider can use a local endpoint such as `http://localhost:5001/v1` without an API key; if a key is supplied, it is still stored in `.env`.
+- LLM: `llm_provider` (`deepseek` | `openai` | `anthropic` | `openrouter` | `custom` — see `settings.LLM_PROVIDERS`), `llm_model`, `llm_base_url`, `prompt_system` (`""` = built-in prompt v6 with `Голос`/`Голос 1..N` wording; cleaned by `clean_custom_prompt` if SHA1 matches legacy v3/v4/v5 defaults via `LEGACY_PROMPT_SHA1S`). The custom OpenAI-compatible provider can use a local endpoint such as `http://localhost:5001/v1` without an API key; if a key is supplied, it is still stored in `.env`.
 - Whisper/transcription: `whisper_model` (`large-v3-turbo`), `whisper_fallback_model` (`medium`), plus nested `transcribe` (`parallel` 1–8, default 2, `language`, `beam_size`, `vad_filter`, model overrides per `DEV_SETTING_KEYS`).
 - Selection/scene parameters: `target_minutes` (default app-level 15.0), `quality_preset` (`quality`), `scene` (`DEFAULT_SCENE`), `features` (`enabled`, `motion` default False, `strength` default 2.0), `rerank` (`enabled` True), `hook_trim` (`enabled`, `min_scene_sec` 110, `window_sec` 90, `min_clip_sec` 55), `auto_target` (`share` 0.33, `min_minutes` 15, `max_minutes` 120, `threshold` 6, `gap_min` 0.75), `sound` (`gains_db`, `fade_seconds`, `game_offset_db`, `loudnorm_i`).
 - Render/presets: `render` (`nvenc_preset`, `lookahead`, `maxrate`, `bufsize`, `audio_bitrate` — see `DEFAULT_RENDER`), `presets` (`cq` and `mbps` per quality/balance/size; `mbps` defaults calibrated to 20/14/9 Mbps in `settings_version` 3 migration).
@@ -98,12 +101,12 @@ data/
   work/
     _rerank_<batch_id>.json               2nd-pass LLM rerank cache (input hash + result)
     <file_id>/                            Per-file analysis cache & workdir
-      probe.json                          ffprobe metadata incl. color_tags
-      signature.json                      {size, mtime, ...} for transcript reuse
-      voice1.wav, voice2.wav              16 kHz mono wavs for full3 (mic, Discord); analysis.wav for simple
-      game.wav                            Game audio wav extracted for full3 (LUFS/game envelope use)
-      transcript_voice1.json / transcript_voice2.json   (full3) or transcript.json (simple): {segments: [{start,end,text}], ...}
-      vad.json                            VAD speech intervals {speech: [...], ...}
+      probe.json                          ffprobe metadata incl. color_tags and audio_meta
+      signature.json                      {size, mtime, roles} for transcript reuse
+      voice_<i>.wav                       16 kHz mono wav per Voice track index (legacy full3 used voice1/voice2.wav, simple analysis.wav)
+      game.wav                            Mixed App-track audio wav (LUFS/game envelope use; only when App tracks exist)
+      transcript_v<i>.json                Per Voice track transcript: {segments: [{start,end,text}], ...} (legacy full3: transcript_voice1/2.json, simple: transcript.json)
+      vad.json                            VAD speech intervals {speech: [...], per_track: [[...], ...]}
       game_env.json, voice_env.json       Loudness envelopes (game / voice dB envelopes) for feature bonus
       motion_env.json                     Optional 1 fps motion values (only if features.motion enabled)
       lufs.json                           Measured per-track LUFS (`I:` ebur128)
@@ -145,7 +148,7 @@ output/<BatchName>/                       (root configurable via settings.output
     "fps": 60.0, "mixed": false, "ref_w": 1920, "ref_h": 1080,
     "cq": 23, "encoder": "nvenc", "audio_bitrate": "256k", "loudnorm_i": -16,
     "render": {"nvenc_preset": "...", "lookahead": ..., "maxrate": "...", "bufsize": "..."},
-    "sound": {"gains_db": [0, 0, 0], "fade_seconds": ..., "game_offset_db": ..., "loudnorm_i": -16}
+    "sound": {"gains_db": [0, 0, 0], "fade_seconds": ..., "game_offset_db": ..., "loudnorm_i": -16} // gains_db is the shared fallback snapshot; actual per-file gains live in files.gains_json
   }
 }
 ```
@@ -156,8 +159,8 @@ YouTube chapters are not stored in `scenes.json`: `chapters.build_chapters()` de
 ## 4. Content-addressed cache keys (why cache never serves stale video)
 
 - Source identity: `(size, mtime)` stored in `files` and checked by `editor._source_ok` (`abs(st_mtime - f.mtime) <= 1.5` tolerance). Transcript reuse additionally checks `data/work/<file_id>/signature.json`.
-- Clip cache key `editor.make_clip_sig` (SHA1[:16] over sorted JSON payload `"v": 2`):
-  `fid`, `size`, `mtime`, `s` (source start rounded 0.001), `e`, `fps`, `cq`, `enc` (encoder), `fade`, `g` (track gains rounded 0.01), `mode`, `vf`, `ct` (color tags), `cfg` (`nvenc_preset`, `lookahead`, `maxrate`, `bufsize` for nvenc).
+- Clip cache key `editor.make_clip_sig` (SHA1[:16] over sorted JSON payload `"v": 3`):
+  `fid`, `size`, `mtime`, `s` (source start rounded 0.001), `e`, `fps`, `cq`, `enc` (encoder), `fade`, `g` (track gains rounded 0.01), `tracks` (ordered active source track indices), `vf`, `ct` (color tags), `cfg` (`nvenc_preset`, `lookahead`, `maxrate`, `bufsize` for nvenc). Role changes alter `tracks` and/or `g`, so the cache misses and re-encodes.
   If any visual/audio/render parameter changes, key changes → cache miss → re-encode. Files on disk named `v_<key>.mp4` and `a_<key>.wav` (`editor.clip_file`).
 - Piece signature `editor.make_piece_sig` (`"p" + sha1[:15]`): wraps base clip key + piece `in`/`out` + fps/cq/encoder/cfg.
 - LLM rating cache key `rating.scene_key(model, text, prompt_hash)` = `sha1(f"{prompt_hash}|{model}|{text}")[:20]` where `text` = scene transcript lines formatted as `H:MM:SS Speaker: text` (`scene_text`). Changing `prompt_system`, `llm_model`, or scene transcript/time boundaries automatically misses cache and calls LLM — but **existing rows in `scenes` are only overwritten when a rate job runs** («Оценить заново» or initial analysis). `apply_cached_ratings` only applies already-cached LLM results + recomputed feature bonus after feature/weight changes without network calls.

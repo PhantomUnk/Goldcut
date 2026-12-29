@@ -98,7 +98,7 @@ Goldcut is a single-process Windows desktop app with zero frontend build tooling
 - **Backend:** FastAPI + uvicorn bound to `127.0.0.1` (35 JSON endpoints, HTTP Range streaming for `final.mp4` with Windows `FILE_SHARE_DELETE` so rebuilds can swap the file while it plays).
 - **Jobs:** one `Worker` thread (`worker.py`) runs `rate` / `render` / `editor_render` jobs sequentially and dispatches `analyze` jobs to a 1–3 thread pool (each slot gets its own Whisper model instance when VRAM allows, otherwise a shared model under a lock with automatic CPU fallback).
 - **State:** SQLite (`data/app.db`) is the single source of truth; HTTP handlers only mutate DB rows and enqueue jobs. Interrupted jobs recover on restart (`Worker.recover`).
-- **Pipeline:** ffprobe probe → 16 kHz mono WAV extraction → faster-whisper (CUDA or CPU) → 15–150 s scenes snapped to phrase boundaries and quiet spots → audio features (laughter, voice overlap, loud speech/game envelopes, optional motion) → LLM rating with prompt v5 (`PROMPT_VERSION = 5`) and verbatim hook quote matching → optional second-pass rerank → diversity-aware autoselect under manual/auto runtime target → NVENC/x264 clip render with content-addressed cache → 2-pass `loudnorm` final assembly.
+- **Pipeline:** ffprobe probe → 16 kHz mono WAV extraction → faster-whisper (CUDA or CPU) → 15–150 s scenes snapped to phrase boundaries and quiet spots → audio features (laughter, voice overlap, loud speech/game envelopes, optional motion) → LLM rating with prompt v6 (`PROMPT_VERSION = 6`) and verbatim hook quote matching → optional second-pass rerank → diversity-aware autoselect under manual/auto runtime target → NVENC/x264 clip render with content-addressed cache → 2-pass `loudnorm` final assembly.
 - **Editor:** non-destructive overlay on the existing `final.mp4` timeline (cuts stored as parts, Draft preview skips disabled parts, rebuild cuts from cached clips or sources and atomically replaces `final.mp4` with a `final.prev.mp4` backup).
 - **Cleanup:** source videos are moved to the Windows Recycle Bin via `SHFileOperationW` with `FOF_ALLOWUNDO` only after explicit user confirmation.
 - **Frontend:** one classic `app.js` (no bundler, no npm, no CDN), plain CSS with 10 themes via `[data-theme]`, hash routing (`#/`, `#/batch/<id>`, `#/editor/<id?>`, `#/settings`, `#/dev`), 444-key `I18N` ru/en dictionary, polling every 1.2 s while jobs run.
@@ -127,7 +127,7 @@ Goldcut/
 │   ├── batches.py        # Low-level domain helpers (workdir, file_scenes, status refresh, output meta)
 │   ├── pipeline.py       # Scene assembly, features, target runtime, autoselect, resegment from cache
 │   ├── scenes.py         # Pure scene math: 15-150 s split, phrase/quiet boundary snap, autoselect
-│   ├── rating.py         # LLM providers, prompt v5, rating/rerank caches, hook quote matching
+│   ├── rating.py         # LLM providers, prompt v6, rating/rerank caches, hook quote matching
 │   ├── transcribe.py     # faster-whisper wrapper: CUDA DLL registration, model slots, CPU fallback
 │   ├── features.py       # Audio/motion envelopes and per-scene bonus
 │   ├── media.py          # ffmpeg/ffprobe runner (CREATE_NO_WINDOW), probe, wav, NVENC args, loudnorm

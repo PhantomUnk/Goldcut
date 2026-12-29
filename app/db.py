@@ -40,6 +40,9 @@ CREATE TABLE IF NOT EXISTS files (
   width INTEGER,
   height INTEGER,
   audio_tracks INTEGER,
+  tracks_json TEXT NOT NULL DEFAULT '[]',
+  roles_json TEXT NOT NULL DEFAULT '[]',
+  gains_json TEXT NOT NULL DEFAULT '[]',
   mode TEXT,
   status TEXT NOT NULL DEFAULT 'pending',
   stage TEXT NOT NULL DEFAULT '',
@@ -93,6 +96,9 @@ def _ensure_columns(c):
     cols = {r[1] for r in c.execute("PRAGMA table_info(files)").fetchall()}
     if "stage_detail" not in cols:
         c.execute("ALTER TABLE files ADD COLUMN stage_detail TEXT NOT NULL DEFAULT ''")
+    for name in ("tracks_json", "roles_json", "gains_json"):
+        if name not in cols:
+            c.execute(f"ALTER TABLE files ADD COLUMN {name} TEXT NOT NULL DEFAULT '[]'")
     scols = {r[1] for r in c.execute("PRAGMA table_info(scenes)").fetchall()}
     for name, ddl in (
         ("hook", "TEXT"),

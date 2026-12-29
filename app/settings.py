@@ -37,6 +37,7 @@ OLD_DEFAULT_MBPS = {"quality": 28.0, "balance": 20.0, "size": 13.0}
 LEGACY_PROMPT_SHA1S = {
     "31d9ffaa60b1d6a1afc2152c9afb10ae5a6bdae4",
     "16a9a7b2ae571b0f6a5ba694127c3f35bb9c2c95",
+    "268fce69d195501bc39bf0a6c42258d59b71ddce",
 }
 
 

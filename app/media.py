@@ -169,6 +169,24 @@ def probe(path, cancel_event=None) -> dict:
         val = video.get(key)
         if val and val != "unknown":
             color_tags[key] = val
+    audio_meta = []
+    for i, a in enumerate(audio):
+        tags = a.get("tags") or {}
+        try:
+            bit_rate = int(a.get("bit_rate") or 0)
+        except (TypeError, ValueError):
+            bit_rate = 0
+        audio_meta.append(
+            {
+                "index": i,
+                "codec": a.get("codec_name") or "",
+                "channels": int(a.get("channels") or 0),
+                "channel_layout": a.get("channel_layout") or "",
+                "language": str(tags.get("language") or ""),
+                "title": str(tags.get("title") or ""),
+                "bit_rate": bit_rate,
+            }
+        )
     return {
         "duration": duration,
         "fps": round(fps, 4),
@@ -178,6 +196,7 @@ def probe(path, cancel_event=None) -> dict:
         "pix_fmt": video.get("pix_fmt"),
         "audio_tracks": len(audio),
         "audio_codecs": [a.get("codec_name") for a in audio],
+        "audio_meta": audio_meta,
         "color_tags": color_tags,
     }
 
@@ -192,19 +211,26 @@ def extract_wav(src, track: int, out_wav, cancel_event=None):
     )
 
 
-def extract_mix_wav(src, n_tracks: int, out_wav, cancel_event=None):
-    if n_tracks <= 1:
-        extract_wav(src, 0, out_wav, cancel_event=cancel_event)
+def extract_mix_indices_wav(src, indices, out_wav, cancel_event=None):
+    indices = list(indices)
+    if not indices:
+        raise MediaError("Не выбрано ни одной аудиодорожки")
+    if len(indices) == 1:
+        extract_wav(src, indices[0], out_wav, cancel_event=cancel_event)
         return
     ffmpeg = require_tool("ffmpeg")
-    inputs = "".join(f"[0:a:{i}]" for i in range(n_tracks))
-    fl = f"{inputs}amix=inputs={n_tracks}:normalize=1[a]"
+    inputs = "".join(f"[0:a:{i}]" for i in indices)
+    fl = f"{inputs}amix=inputs={len(indices)}:normalize=1[a]"
     run(
         [ffmpeg, "-y", "-v", "error", "-i", str(src), "-filter_complex", fl, "-map", "[a]",
          "-vn", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", str(out_wav)],
         timeout=3600,
         cancel_event=cancel_event,
     )
+
+
+def extract_mix_wav(src, n_tracks: int, out_wav, cancel_event=None):
+    extract_mix_indices_wav(src, range(n_tracks), out_wav, cancel_event=cancel_event)
 
 
 def measure_lufs(src, track: int, cancel_event=None):
@@ -276,19 +302,21 @@ def color_args(tags: dict) -> list:
     return out
 
 
-def render_clip(src, start, end, fps, n_frames, gains_db, n_tracks, mode, cq, out_video, out_wav,
+def render_clip(src, start, end, fps, n_frames, tracks, gains_db, cq, out_video, out_wav,
                 fade, encoder, color_tags=None, vf=None, progress_cb=None, cancel_event=None, render_cfg=None):
     check_cancel(cancel_event)
     ffmpeg = require_tool("ffmpeg")
     ss = float(Fraction(int(start * fps)) / fps)
     dur = float(Fraction(int(n_frames)) / fps)
     fade = max(0.0, min(fade, dur / 3))
-    tracks = list(range(3)) if mode == "full3" else list(range(n_tracks))
+    tracks = [int(i) for i in tracks]
+    if not tracks:
+        raise MediaError("Не выбрано ни одной активной аудиодорожки")
     parts = []
-    for i in tracks:
-        g = float(gains_db[i]) if i < len(gains_db) else 0.0
-        parts.append(f"[0:a:{i}]aformat=sample_rates=48000:channel_layouts=stereo,volume={g:.2f}dB[t{i}]")
-    mix_in = "".join(f"[t{i}]" for i in range(len(tracks)))
+    for j, src_i in enumerate(tracks):
+        g = float(gains_db[j]) if j < len(gains_db) else 0.0
+        parts.append(f"[0:a:{src_i}]aformat=sample_rates=48000:channel_layouts=stereo,volume={g:.2f}dB[t{j}]")
+    mix_in = "".join(f"[t{j}]" for j in range(len(tracks)))
     fl = ";".join(parts) + (
         f";{mix_in}amix=inputs={len(tracks)}:normalize=0:duration=longest,"
         f"afade=t=in:d={fade:.3f},afade=t=out:st={max(0.0, dur - fade):.4f}:d={fade:.3f}[a]"

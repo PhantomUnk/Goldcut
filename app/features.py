@@ -99,6 +99,31 @@ def _inter_len(iv1, iv2, s, e):
     return tot
 
 
+def _multi_overlap_len(per_track, s, e):
+    spans = []
+    for i in range(len(per_track)):
+        for j in range(i + 1, len(per_track)):
+            a1 = [(max(s, x), min(e, y)) for x, y in (per_track[i] or []) if y > s and x < e]
+            a2 = [(max(s, x), min(e, y)) for x, y in (per_track[j] or []) if y > s and x < e]
+            for x1, y1 in a1:
+                for x2, y2 in a2:
+                    lo, hi = max(x1, x2), min(y1, y2)
+                    if hi > lo:
+                        spans.append((lo, hi))
+    if not spans:
+        return 0.0
+    spans.sort()
+    total = 0.0
+    cur_s, cur_e = spans[0]
+    for lo, hi in spans[1:]:
+        if lo <= cur_e:
+            cur_e = max(cur_e, hi)
+        else:
+            total += cur_e - cur_s
+            cur_s, cur_e = lo, hi
+    return total + cur_e - cur_s
+
+
 def prepare_scene_context(transcripts, vad_per_track, voice_envs, game_db, motion_vals,
                           motion_fps: float = 1.0, step: float = STEP) -> dict:
     voices = []
@@ -131,7 +156,7 @@ def scene_features(scene, transcripts, vad_per_track, voice_envs, game_db, motio
     step = prep.get("step") or STEP
     feats = {}
     if vad_per_track and len(vad_per_track) >= 2:
-        feats["overlap"] = round(min(1.0, _inter_len(vad_per_track[0], vad_per_track[1], s, e) / d), 3)
+        feats["overlap"] = round(min(1.0, _multi_overlap_len(vad_per_track, s, e) / d), 3)
     text = " ".join(txt for a, b, txt in prep["segs"] if b > s and a < e)
     feats["laughs"] = len(LAUGH_RE.findall(text))
     voices = prep["voices"]

@@ -1,4 +1,5 @@
 import json
+import math
 import os
 import re
 import shutil
@@ -10,7 +11,7 @@ from fastapi import Body, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import chapters, cleanup, db, dialogs, editor, logs, notify, paths, pipeline, rating, scenes as scenes_mod, settings
+from . import batches, chapters, cleanup, db, dialogs, editor, logs, media, notify, paths, pipeline, rating, scenes as scenes_mod, settings
 from .batches import read_output_meta, refresh_batch_status
 from .media import find_tool
 from .worker import worker
@@ -129,6 +130,43 @@ def build_batch_state(batch_id: int) -> dict:
         total_clips += len(clips)
     eff_sec, target_info = pipeline.effective_target(b, scene_rows, app_s)
 
+    bset = settings.batch_settings(b)
+    fallback_gains = (bset.get("sound") or {}).get("gains_db") or []
+    no_voice_files = []
+    track_counts = set()
+    for f in files:
+        f["tracks"] = batches.file_tracks(f)
+        f["roles"] = batches.file_roles(f)
+        f["gains"] = batches.file_gains(f, fallback=fallback_gains)
+        f["has_voice"] = "voice" in f["roles"]
+        if not f["has_voice"]:
+            no_voice_files.append(f["id"])
+        track_counts.add(len(f["tracks"]))
+    gains_shared = len(track_counts) <= 1
+    analyze_targets = [f for f in files if f["status"] in ("configured", "error", "cancelled")]
+    analyze_block = ""
+    if b["status"] == "archived":
+        analyze_block = "Видео в архиве: исходники удалены"
+    elif b["status"] == "rendering":
+        analyze_block = "Идёт сборка"
+    elif b.get("stage") == "select":
+        analyze_block = "Идёт подбор сцен"
+    elif not files:
+        analyze_block = "Сначала добавьте файлы"
+    elif any(f["status"] in ("pending", "analyzing") for f in files):
+        analyze_block = "Анализ уже идёт"
+    elif not analyze_targets:
+        analyze_block = "Нет файлов, ожидающих анализа"
+    else:
+        for f in analyze_targets:
+            if int(f.get("audio_tracks") or 0) < 1:
+                analyze_block = f"Файл «{f['name']}»: не найдены аудиодорожки"
+                break
+            if not f["has_voice"]:
+                analyze_block = f"Файл «{f['name']}»: назначьте хотя бы одну дорожку «Голос»"
+                break
+    can_analyze = not analyze_block and bool(analyze_targets)
+
     can_render, reason = render_check(b, files, total_clips)
     out_meta = read_output_meta(b)
     if out_meta:
@@ -137,7 +175,7 @@ def build_batch_state(batch_id: int) -> dict:
     state = {
         "batch": {
             **b,
-            "settings": settings.batch_settings(b),
+            "settings": bset,
         },
         "files": files,
         "scenes": scene_rows,
@@ -155,6 +193,10 @@ def build_batch_state(batch_id: int) -> dict:
         "has_key": bool(settings.llm_config()["key"]),
         "can_render": can_render,
         "render_block_reason": reason,
+        "can_analyze": can_analyze,
+        "analyze_block_reason": analyze_block,
+        "gains_shared": gains_shared,
+        "no_voice_files": no_voice_files,
     }
     return state
 
@@ -170,6 +212,14 @@ def render_check(b: dict, files: list[dict], clips: int):
         return False, "Сначала добавьте файлы"
     if any(f["status"] in ("pending", "analyzing") for f in files):
         return False, "Идёт анализ файлов"
+    for f in files:
+        if f["status"] in ("configured", "ready"):
+            if int(f.get("audio_tracks") or 0) < 1:
+                return False, f"Файл «{f['name']}»: не найдены аудиодорожки"
+            if not batches.has_voice(f):
+                return False, f"Файл «{f['name']}»: назначьте хотя бы одну дорожку «Голос»"
+    if any(f["status"] == "configured" for f in files):
+        return False, "Есть файлы, ожидающие анализа · нажмите «Начать анализ»"
     if not any(f["status"] == "ready" for f in files):
         return False, "Нет файлов, готовых к сборке"
     if clips == 0:
@@ -301,7 +351,7 @@ def patch_batch(batch_id: int, payload: dict = Body(...)):
             so = s["sound"]
             if "gains_db" in so and isinstance(so["gains_db"], list):
                 try:
-                    cur["sound"]["gains_db"] = [max(-12.0, min(12.0, float(x))) for x in so["gains_db"]][:3]
+                    cur["sound"]["gains_db"] = [max(-12.0, min(12.0, float(x))) for x in so["gains_db"]]
                 except (TypeError, ValueError):
                     raise HTTPException(400, "Некорректные громкости дорожек")
             for k in ("fade_seconds", "game_offset_db", "loudnorm_i"):
@@ -363,6 +413,8 @@ def _add_files(batch_id: int, payload: dict):
     next_ord = int(last["m"]) + 1
     added, skipped = [], []
     t = db.now()
+    fallback_gains = (settings.batch_settings(b).get("sound") or {}).get("gains_db") or []
+    first_stem = None
     for raw in raw_paths:
         if not isinstance(raw, str) or not raw.strip():
             continue
@@ -379,28 +431,49 @@ def _add_files(batch_id: int, payload: dict):
             skipped.append({"path": str(p), "reason": "уже в партии"})
             continue
         known.add(key)
+        try:
+            info = media.probe(p)
+        except Exception:
+            skipped.append({"path": str(p), "reason": "ошибка чтения файла"})
+            continue
+        n_audio = int(info.get("audio_tracks") or 0)
+        if n_audio < 1:
+            skipped.append({"path": str(p), "reason": "нет аудиодорожек"})
+            continue
+        tracks_meta = info.get("audio_meta") or [{"index": i} for i in range(n_audio)]
+        roles = batches.default_roles(n_audio)
+        gains = []
+        for i in range(n_audio):
+            try:
+                gains.append(max(-12.0, min(12.0, float(fallback_gains[i]))))
+            except (IndexError, TypeError, ValueError):
+                gains.append(0.0)
         st = p.stat()
         fid = db.execute(
-            "INSERT INTO files(batch_id, path, name, size, mtime, status, order_idx, created_at) VALUES(?,?,?,?,?,?,?,?)",
-            (batch_id, str(p), p.name, st.st_size, st.st_mtime, "pending", next_ord, t),
+            "INSERT INTO files(batch_id, path, name, size, mtime, duration, fps, width, height, audio_tracks, "
+            "tracks_json, roles_json, gains_json, status, order_idx, created_at) "
+            "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            (
+                batch_id, str(p), p.name, st.st_size, st.st_mtime,
+                info.get("duration"), info.get("fps"), info.get("width"), info.get("height"), n_audio,
+                json.dumps(tracks_meta, ensure_ascii=False),
+                json.dumps(roles, ensure_ascii=False),
+                json.dumps(gains, ensure_ascii=False),
+                "configured", next_ord, t,
+            ),
         )
         next_ord += 1
         added.append(fid)
+        if first_stem is None:
+            first_stem = p.stem
 
     if added:
-        new_name = b["name"]
-        if not new_name:
-            first = db.query_one("SELECT name FROM files WHERE id=?", (added[0],))
-            new_name = Path(first["name"]).stem
-        new_status = b["status"]
-        if new_status in ("draft", "review", "done", "uploaded"):
-            new_status = "analyzing"
+        new_name = b["name"] or first_stem or ""
         db.execute(
-            "UPDATE batches SET name=?, status=?, stage='', stage_detail='', progress=0, error=NULL, updated_at=? WHERE id=?",
-            (new_name, new_status, db.now(), batch_id),
+            "UPDATE batches SET name=?, updated_at=? WHERE id=?",
+            (new_name, db.now(), batch_id),
         )
-        for fid in added:
-            worker.enqueue("analyze", file_id=fid, batch_id=batch_id)
+        refresh_batch_status(batch_id)
         db.log_event(batch_id, f"Добавлено файлов: {len(added)}")
 
     state = build_batch_state(batch_id)
@@ -409,6 +482,169 @@ def _add_files(batch_id: int, payload: dict):
         "skipped": skipped,
         "state": state,
     }
+
+
+def _clamp_gains(raw, n_tracks: int) -> list:
+    if not isinstance(raw, list) or len(raw) != n_tracks:
+        raise HTTPException(400, f"Нужно указать громкость для каждой дорожки: {n_tracks}")
+    out = []
+    for x in raw:
+        try:
+            v = float(x)
+        except (TypeError, ValueError):
+            raise HTTPException(400, "Некорректная громкость дорожки")
+        if not math.isfinite(v):
+            raise HTTPException(400, "Некорректная громкость дорожки")
+        out.append(max(-12.0, min(12.0, v)))
+    return out
+
+
+@app.post("/api/batches/{batch_id}/analyze")
+def analyze_batch(batch_id: int):
+    with _ops_lock:
+        b = get_batch(batch_id)
+        if b["status"] == "archived":
+            raise HTTPException(400, "Видео в архиве: исходники удалены")
+        if b["status"] == "rendering":
+            raise HTTPException(400, "Идёт сборка")
+        if b.get("stage") == "select":
+            raise HTTPException(400, "Идёт подбор сцен")
+        files = db.query("SELECT * FROM files WHERE batch_id=? ORDER BY order_idx, id", (batch_id,))
+        if not files:
+            raise HTTPException(400, "Сначала добавьте файлы")
+        if any(f["status"] in ("pending", "analyzing") for f in files):
+            raise HTTPException(400, "Анализ уже идёт")
+        targets = [f for f in files if f["status"] in ("configured", "error", "cancelled")]
+        if not targets:
+            raise HTTPException(400, "Нет файлов, ожидающих анализа")
+        for f in targets:
+            if int(f.get("audio_tracks") or 0) < 1:
+                raise HTTPException(400, f"Файл «{f['name']}»: не найдены аудиодорожки")
+            if "voice" not in batches.file_roles(f):
+                raise HTTPException(400, f"Файл «{f['name']}»: назначьте хотя бы одну дорожку «Голос»")
+        for f in targets:
+            db.execute(
+                "UPDATE files SET status='pending', stage='', stage_detail='', progress=0, error=NULL, rating_error=NULL WHERE id=?",
+                (f["id"],),
+            )
+        db.execute(
+            "UPDATE batches SET status='analyzing', stage='', stage_detail='', progress=0, error=NULL, updated_at=? WHERE id=?",
+            (db.now(), batch_id),
+        )
+        for f in targets:
+            worker.enqueue("analyze", file_id=f["id"], batch_id=batch_id)
+        db.log_event(batch_id, f"Запущен анализ файлов: {len(targets)}")
+        return build_batch_state(batch_id)
+
+
+@app.patch("/api/batches/{batch_id}/files/{file_id}/tracks")
+def update_file_tracks(batch_id: int, file_id: int, payload: dict = Body(...)):
+    with _ops_lock:
+        b = get_batch(batch_id)
+        f = get_file(batch_id, file_id)
+        if b["status"] == "archived":
+            raise HTTPException(400, "Видео в архиве: исходники удалены")
+        if b["status"] == "rendering":
+            raise HTTPException(400, "Идёт сборка")
+        if b.get("stage") == "select":
+            raise HTTPException(400, "Идёт подбор сцен")
+        if f["status"] in ("pending", "analyzing"):
+            raise HTTPException(400, "Файл уже анализируется")
+        n = int(f.get("audio_tracks") or 0)
+        if n < 1:
+            raise HTTPException(400, "У файла не определены аудиодорожки")
+        old_roles = batches.file_roles(f)
+        fallback_gains = (settings.batch_settings(b).get("sound") or {}).get("gains_db") or []
+        old_gains = batches.file_gains(f, fallback=fallback_gains)
+        new_roles = list(old_roles)
+        if payload.get("roles") is not None:
+            raw = payload.get("roles")
+            if not isinstance(raw, list) or len(raw) != n:
+                raise HTTPException(400, f"Роли должны быть указаны для всех дорожек: {n}")
+            new_roles = []
+            for r in raw:
+                if r not in batches.VALID_ROLES:
+                    raise HTTPException(400, "Некорректная роль дорожки")
+                new_roles.append(r)
+        new_gains = list(old_gains)
+        if payload.get("gains") is not None:
+            new_gains = _clamp_gains(payload.get("gains"), n)
+        roles_changed = new_roles != old_roles
+        was_analyzed = f["status"] != "configured"
+        if roles_changed and was_analyzed and not payload.get("confirm"):
+            raise HTTPException(409, "Смена ролей после анализа перезапустит анализ файла · подтвердите действие")
+        db.execute(
+            "UPDATE files SET roles_json=?, gains_json=? WHERE id=?",
+            (json.dumps(new_roles, ensure_ascii=False), json.dumps(new_gains, ensure_ascii=False), file_id),
+        )
+        if roles_changed and was_analyzed:
+            shutil.rmtree(paths.WORK_DIR / str(file_id), ignore_errors=True)
+            shutil.rmtree(editor.clips_dir(batch_id), ignore_errors=True)
+            editor.clear_derived(batch_id)
+            db.execute("DELETE FROM scenes WHERE file_id=?", (file_id,))
+            db.execute(
+                "UPDATE files SET status='pending', stage='', stage_detail='', progress=0, error=NULL, "
+                "rating_error=NULL, mode=NULL WHERE id=?",
+                (file_id,),
+            )
+            db.execute(
+                "UPDATE batches SET status='analyzing', stage='', stage_detail='', progress=0, error=NULL, updated_at=? WHERE id=?",
+                (db.now(), batch_id),
+            )
+            worker.enqueue("analyze", file_id=file_id, batch_id=batch_id)
+            db.log_event(batch_id, f"Роли дорожек изменены · анализ перезапущен: {f['name']}")
+        else:
+            db.execute("UPDATE batches SET updated_at=? WHERE id=?", (db.now(), batch_id))
+            if roles_changed:
+                db.log_event(batch_id, f"Роли дорожек изменены: {f['name']}")
+        return build_batch_state(batch_id)
+
+
+@app.patch("/api/batches/{batch_id}/gains")
+def update_batch_gains(batch_id: int, payload: dict = Body(...)):
+    with _ops_lock:
+        b = get_batch(batch_id)
+        if b["status"] == "archived":
+            raise HTTPException(400, "Видео в архиве: исходники удалены")
+        if b["status"] == "rendering":
+            raise HTTPException(400, "Идёт сборка")
+        files = db.query("SELECT * FROM files WHERE batch_id=? ORDER BY order_idx, id", (batch_id,))
+        if any(f["status"] in ("pending", "analyzing") for f in files):
+            raise HTTPException(400, "Идёт анализ файлов")
+        if isinstance(payload.get("gains"), dict):
+            by_id = {str(f["id"]): f for f in files}
+            updates = []
+            for key, raw in payload["gains"].items():
+                f = by_id.get(str(key))
+                if not f:
+                    raise HTTPException(400, f"Файл {key} не найден в этой партии")
+                n = int(f.get("audio_tracks") or 0)
+                updates.append((f["id"], _clamp_gains(raw, n)))
+            for fid, vals in updates:
+                db.execute("UPDATE files SET gains_json=? WHERE id=?", (json.dumps(vals, ensure_ascii=False), fid))
+            db.execute("UPDATE batches SET updated_at=? WHERE id=?", (db.now(), batch_id))
+        elif "gains_db" in payload:
+            raw = payload.get("gains_db")
+            if not isinstance(raw, list):
+                raise HTTPException(400, "gains_db должен быть списком")
+            counts = {int(f.get("audio_tracks") or 0) for f in files}
+            if len(counts) > 1:
+                raise HTTPException(400, "У файлов разное число дорожек · задайте громкость для каждого файла")
+            if files:
+                vals = _clamp_gains(raw, next(iter(counts)))
+                for f in files:
+                    db.execute("UPDATE files SET gains_json=? WHERE id=?", (json.dumps(vals, ensure_ascii=False), f["id"]))
+            else:
+                vals = _clamp_gains(raw, len(raw))
+            cur = settings.batch_settings(b)
+            cur["sound"]["gains_db"] = vals
+            db.execute(
+                "UPDATE batches SET settings_json=?, updated_at=? WHERE id=?",
+                (json.dumps(cur, ensure_ascii=False), db.now(), batch_id),
+            )
+        else:
+            raise HTTPException(400, "Нужно указать gains или gains_db")
+        return build_batch_state(batch_id)
 
 
 @app.post("/api/batches/{batch_id}/files/order")
@@ -464,11 +700,15 @@ def _retry_file(batch_id: int, file_id: int):
         raise HTTPException(400, "Видео в архиве: исходники удалены")
     if f["status"] == "analyzing":
         raise HTTPException(400, "Файл уже анализируется")
+    if int(f.get("audio_tracks") or 0) < 1:
+        raise HTTPException(400, f"Файл «{f['name']}»: не найдены аудиодорожки")
+    if "voice" not in batches.file_roles(f):
+        raise HTTPException(400, f"Файл «{f['name']}»: назначьте хотя бы одну дорожку «Голос»")
     db.execute(
-        "UPDATE files SET status='pending', stage='', progress=0, error=NULL, rating_error=NULL WHERE id=?",
+        "UPDATE files SET status='pending', stage='', stage_detail='', progress=0, error=NULL, rating_error=NULL WHERE id=?",
         (file_id,),
     )
-    if b["status"] in ("review", "done", "uploaded"):
+    if b["status"] in ("draft", "review", "done", "uploaded"):
         db.execute("UPDATE batches SET status='analyzing', updated_at=? WHERE id=?", (db.now(), batch_id))
     worker.enqueue("analyze", file_id=file_id, batch_id=batch_id)
     db.log_event(batch_id, f"Повторный анализ: {f['name']}")
@@ -1182,7 +1422,7 @@ def put_settings(payload: dict = Body(...)):
         so = patch["sound"]
         clean = {}
         if "gains_db" in so and isinstance(so["gains_db"], list):
-            clean["gains_db"] = [max(-12.0, min(12.0, float(x))) for x in so["gains_db"]][:3]
+            clean["gains_db"] = [max(-12.0, min(12.0, float(x))) for x in so["gains_db"]]
         for k in ("fade_seconds", "game_offset_db", "loudnorm_i"):
             if k in so:
                 clean[k] = float(so[k])

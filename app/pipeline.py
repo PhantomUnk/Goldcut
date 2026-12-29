@@ -1,7 +1,7 @@
 import json
 
 from . import db, media, rating, scenes as scenes_mod, settings
-from .batches import file_scenes, workdir
+from .batches import file_scenes, transcript_specs, workdir
 
 
 def load_speech(file_id: int):
@@ -32,8 +32,7 @@ def load_feature_context(file_id: int):
     wd = workdir(file_id)
     f = db.query_one("SELECT * FROM files WHERE id=?", (file_id,)) or {}
     transcripts = []
-    names = [("Я", "transcript_voice1.json"), ("Друг", "transcript_voice2.json")] if f.get("mode") == "full3" else [("Голос", "transcript.json")]
-    for sp, name in names:
+    for sp, name in transcript_specs(f):
         p = wd / name
         if p.exists():
             try:

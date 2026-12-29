@@ -57,9 +57,9 @@ def _enc_cfg(encoder, rcfg):
     return {k: rcfg.get(k) for k in ("nvenc_preset", "lookahead", "maxrate", "bufsize")}
 
 
-def make_clip_sig(f, start, end, fps, cq, encoder, fade, gains, mode, vf, color_tags, rcfg) -> str:
+def make_clip_sig(f, start, end, fps, cq, encoder, fade, gains, tracks, vf, color_tags, rcfg) -> str:
     payload = {
-        "v": 2,
+        "v": 3,
         "fid": f.get("id"),
         "size": int(f.get("size") or 0),
         "mtime": round(float(f.get("mtime") or 0), 2),
@@ -70,7 +70,7 @@ def make_clip_sig(f, start, end, fps, cq, encoder, fade, gains, mode, vf, color_
         "enc": encoder,
         "fade": round(float(fade), 3),
         "g": [round(float(x), 2) for x in gains],
-        "mode": mode,
+        "tracks": [int(x) for x in tracks],
         "vf": vf or "",
         "ct": color_tags or {},
         "cfg": _enc_cfg(encoder, rcfg),
