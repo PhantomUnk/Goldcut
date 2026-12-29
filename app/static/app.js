@@ -63,6 +63,7 @@ const ICONS = {
   undo: '<path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/>',
   redo: '<path d="M21 7v6h-6"/><path d="M3 17a9 9 0 0 1 9-9 9 9 0 0 1 6 2.3L21 13"/>',
   grip: '<circle cx="9" cy="5" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="9" cy="19" r="1"/><circle cx="15" cy="5" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="15" cy="19" r="1"/>',
+  swap: '<path d="M16 3l4 4-4 4"/><path d="M20 7H4"/><path d="M8 21l-4-4 4-4"/><path d="M4 17h16"/>',
 };
 
 function ic(name, size = 16) {
@@ -109,7 +110,7 @@ const I18N = {
     'batch.back': 'Видео', 'batch.namePh': 'Название видео',
     'files.title': 'Файлы', 'files.add': 'Добавить файлы', 'files.empty': 'Перетащите видео в окно или нажмите «Добавить файлы»', 'files.rm': 'Убрать из видео',
     'files.reanalyze': 'Пересчитать анализ', 'files.mode3': '3 дорожки', 'files.modeN': '{n} дорожк.', 'files.mode1': '1 дорожка',
-    'files.up': 'Выше', 'files.down': 'Ниже', 'files.drag': 'Изменить порядок', 'files.cancelled': 'Анализ отменён · можно запустить заново',
+    'files.up': 'Выше', 'files.down': 'Ниже', 'files.drag': 'Изменить порядок', 'files.reverse': 'Наоборот', 'files.cancelled': 'Анализ отменён · можно запустить заново',
     'set.title': 'Параметры сборки', 'set.saved': 'Сохранено', 'set.saving': 'Сохранение…',
     'set.target': 'Итоговый хронометраж', 'set.min': 'мин', 'set.srcRuntime': 'Исходный хронометраж', 'set.tmode.manual': 'Вручную', 'set.tmode.auto': 'Авто', 'set.autoInfo': 'Авто: {min} мин', 'set.autoThreshold': 'порог {v}',
     'sum.source': 'Исходники', 'sum.selected': 'Выбрано / цель', 'sum.clips': 'Клипов', 'sum.clipsSub': 'после склейки соседних', 'sum.preset': 'Качество', 'sum.videos': '{n} видео',
@@ -213,6 +214,7 @@ const I18N = {
     'tip.fileUp': 'Передвинуть файл выше. Порядок файлов определяет порядок сцен в итоге.',
     'tip.fileDown': 'Передвинуть файл ниже. Порядок файлов определяет порядок сцен в итоге.',
     'tip.fileDrag': 'Перетащите, чтобы изменить порядок файлов. Порядок файлов определяет порядок сцен в итоге.',
+    'tip.filesReverse': 'Развернуть весь список: первый файл станет последним, последний - первым.',
     'tip.openFolder': 'Открыть папку с готовым final.mp4 в проводнике.',
     'tip.uploaded': 'Отметить итог как опубликованный: видео получит статус «Опубликовано».',
     'tip.cleanup': 'После публикации исходники можно переместить в корзину Windows, чтобы освободить место.',
@@ -281,7 +283,7 @@ const I18N = {
     'batch.back': 'Videos', 'batch.namePh': 'Video name',
     'files.title': 'Files', 'files.add': 'Add files', 'files.empty': 'Drop videos into the window or click “Add files”', 'files.rm': 'Remove from video',
     'files.reanalyze': 'Re-run analysis', 'files.mode3': '3 tracks', 'files.modeN': '{n} tracks', 'files.mode1': '1 track',
-    'files.up': 'Move up', 'files.down': 'Move down', 'files.drag': 'Reorder', 'files.cancelled': 'Analysis cancelled · you can restart it',
+    'files.up': 'Move up', 'files.down': 'Move down', 'files.drag': 'Reorder', 'files.reverse': 'Reverse', 'files.cancelled': 'Analysis cancelled · you can restart it',
     'set.title': 'Assembly settings', 'set.saved': 'Saved', 'set.saving': 'Saving…',
     'set.target': 'Final runtime', 'set.min': 'min', 'set.srcRuntime': 'Source runtime', 'set.tmode.manual': 'Manual', 'set.tmode.auto': 'Auto', 'set.autoInfo': 'Auto: {min} min', 'set.autoThreshold': 'threshold {v}',
     'sum.source': 'Sources', 'sum.selected': 'Selected / target', 'sum.clips': 'Clips', 'sum.clipsSub': 'after merging adjacent', 'sum.preset': 'Quality', 'sum.videos': '{n} video(s)',
@@ -385,6 +387,7 @@ const I18N = {
     'tip.fileUp': 'Move the file up. File order determines the scene order in the result.',
     'tip.fileDown': 'Move the file down. File order determines the scene order in the result.',
     'tip.fileDrag': 'Drag to reorder files. File order determines the scene order in the result.',
+    'tip.filesReverse': 'Reverse the whole list: the first file becomes last, and the last becomes first.',
     'tip.openFolder': 'Open the folder with the finished final.mp4 in Explorer.',
     'tip.uploaded': 'Mark the result as published: the video gets the Published status.',
     'tip.cleanup': 'After publishing, sources can be moved to the Windows Recycle Bin to free space.',
@@ -1083,6 +1086,7 @@ function batchShellHtml() {
       <div class="panel-head">
         <h2 class="panel-title">${t('files.title')} <span class="count" id="files-count"></span></h2>
         <button class="btn sm" id="btn-add-files">${ic('plus')}${t('files.add')}</button>
+        <button class="btn ghost sm hidden" id="btn-reverse-files" type="button" data-tip="${esc(t('tip.filesReverse'))}" data-tip-head="${esc(t('files.reverse'))}">${ic('swap', 13)}${t('files.reverse')}</button>
       </div>
       <div id="files-list"></div>
     </section>`;
@@ -1173,6 +1177,8 @@ function bindBatchShell() {
   nameInput.addEventListener('change', saveName);
   nameInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') nameInput.blur(); });
   $('#btn-add-files').onclick = pickAndAdd;
+  const reverseFiles = $('#btn-reverse-files');
+  if (reverseFiles) reverseFiles.onclick = () => saveFileOrder((bs.files || []).map((f) => f.id).reverse());
   bindSpins($('#app'));
   fillBatchSettingsForm();
   bindConsole();
@@ -1544,6 +1550,8 @@ function renderFiles(d) {
   const el = $('#files-list');
   const cnt = $('#files-count');
   if (cnt) cnt.textContent = d.files.length ? String(d.files.length) : '';
+  const reverseBtn = $('#btn-reverse-files');
+  if (reverseBtn) reverseBtn.classList.toggle('hidden', d.files.length < 2 || ['rendering', 'archived'].includes(d.batch.status));
   if (!d.files.length) {
     el.innerHTML = `<div class="files-empty">${ic('upload')}<span>${t('files.empty')}</span></div>`;
     return;
@@ -3805,13 +3813,14 @@ window.NR = {
     dragDepth = 0;
     showDropOverlay(false);
     if (!paths || !paths.length) return;
+    const orderedPaths = paths.slice().reverse();
     if (route.name === 'batch' && bs) {
-      await addFiles(paths);
+      await addFiles(orderedPaths);
       return;
     }
     try {
       const res = await api('POST', '/api/batches', { name: '' });
-      const st = await api('POST', `/api/batches/${res.id}/files`, { paths });
+      const st = await api('POST', `/api/batches/${res.id}/files`, { paths: orderedPaths });
       if (st.skipped && st.skipped.length) {
         toast(t('toast.skipped', { list: st.skipped.map((s) => `${String(s.path).split(/[\\/]/).pop()} · ${translateSkip(s.reason)}`).join('; ') }), 'warn');
       }

@@ -126,7 +126,7 @@ flowchart BT
 
 ### 5.1 Analysis flow (`worker.enqueue("analyze", {file_id, batch_id})`)
 
-1. `add_files` (`POST /api/batches/{id}/files`) validates paths exist, dedupes by normalized abs path, inserts `files` rows (`pending`, `size`/`mtime` from `stat`), appends them to the end of `order_idx` preserving the given paths order, sets batch `analyzing` and enqueues `analyze` jobs via `worker.enqueue('analyze', file_id=..., batch_id=...)` (`enqueue(kind, **payload)`). ffprobe probing happens later inside the worker. Manual reordering: `POST /api/batches/{id}/files/order` rewrites `order_idx` for all batch files.
+1. Explorer drops are reversed in `window.NR.onFilesDropped` to restore the visible file order reported by the Windows shell. `add_files` (`POST /api/batches/{id}/files`) validates paths exist, dedupes by normalized abs path, inserts `files` rows (`pending`, `size`/`mtime` from `stat`), appends them to the end of `order_idx` preserving the supplied paths order, sets batch `analyzing` and enqueues `analyze` jobs via `worker.enqueue('analyze', file_id=..., batch_id=...)` (`enqueue(kind, **payload)`). ffprobe probing happens later inside the worker. Manual and full reverse reordering use `POST /api/batches/{id}/files/order` to rewrite `order_idx` for all batch files.
 2. Worker `analyze_file` (`worker.py`):
    - `probe` via ffprobe → `probe.json` (duration, fps, resolution, audio track count, color tags), chooses `mode` (`full3` when 3+ tracks, else `simple`), updates `files` metadata.
    - `signature.json` cache check (`size` + `mtime`): if unchanged and cached transcripts exist, reuses them instead of re-transcribing.
