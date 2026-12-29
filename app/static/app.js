@@ -134,7 +134,7 @@ const I18N = {
     'cl.total': 'Всего: {size}', 'cl.leave': 'Оставить', 'cl.toBin': 'Удалить в корзину',
     'rebuild.title': 'Пересобрать итог?', 'rebuild.text': 'Старый final.mp4 будет заменён новым.',
     'ev.title': 'Журнал', 'ev.empty': 'Событий пока нет',
-    'con.title': 'Консоль', 'con.empty': 'Пока пусто', 'con.errorsOnly': 'Только ошибки', 'con.copy': 'Скопировать', 'con.open': 'Открыть файл', 'con.lines': 'строк: {n}', 'con.loading': 'Загрузка…',
+    'con.title': 'Консоль', 'con.empty': 'Пока пусто', 'con.errorsOnly': 'Только ошибки', 'con.copy': 'Скопировать', 'con.open': 'Открыть файл', 'con.loading': 'Загрузка…',
     'cache.title': 'Кэш сборки', 'cache.desc': 'Нарезанные клипы итогов, миниатюры, волновые формы и временные файлы. Клипы позволяют редактору пересобирать итог без исходников. Расшифровки и сцены не удаляются.',
     'cache.size': 'Занято: {size}', 'cache.clear': 'Очистить кэш', 'cache.clearTitle': 'Очистить кэш сборки?', 'cache.clearText': 'Будут удалены клипы итогов, миниатюры, волны и временные файлы. Редактор сможет пересобрать итог из исходников, если они ещё на месте.', 'cache.cleared': 'Кэш очищен', 'cache.empty': 'Кэш пуст',
     'toast.copied': 'Скопировано', 'toast.skipped': 'Пропущено: {list}', 'toast.uploaded': 'Отмечено как опубликованное', 'toast.cleaned': 'Исходники перемещены в корзину', 'toast.rating': 'Оценка сцен запущена',
@@ -306,7 +306,7 @@ const I18N = {
     'cl.total': 'Total: {size}', 'cl.leave': 'Cancel', 'cl.toBin': 'Move to Recycle Bin',
     'rebuild.title': 'Rebuild the result?', 'rebuild.text': 'The existing final.mp4 will be replaced.',
     'ev.title': 'Log', 'ev.empty': 'No events yet',
-    'con.title': 'Console', 'con.empty': 'Empty so far', 'con.errorsOnly': 'Errors only', 'con.copy': 'Copy', 'con.open': 'Open file', 'con.lines': 'lines: {n}', 'con.loading': 'Loading…',
+    'con.title': 'Console', 'con.empty': 'Empty so far', 'con.errorsOnly': 'Errors only', 'con.copy': 'Copy', 'con.open': 'Open file', 'con.loading': 'Loading…',
     'cache.title': 'Render cache', 'cache.desc': 'Cut result clips, thumbnails, waveforms and temporary files. Clips let the editor rebuild the result without source files. Transcripts and scenes are not deleted.',
     'cache.size': 'Used: {size}', 'cache.clear': 'Clear cache', 'cache.clearTitle': 'Clear the render cache?', 'cache.clearText': 'Result clips, thumbnails, waveforms and temporary files will be deleted. The editor can rebuild a result from sources if they are still there.', 'cache.cleared': 'Cache cleared', 'cache.empty': 'Cache is empty',
     'toast.copied': 'Copied', 'toast.skipped': 'Skipped: {list}', 'toast.uploaded': 'Marked as published', 'toast.cleaned': 'Sources moved to Recycle Bin', 'toast.rating': 'Rating started',
@@ -1124,7 +1124,7 @@ function batchShellHtml() {
   const events = `<section class="panel panel-events" id="sec-events"><details class="quiet" id="ev-details"><summary><span class="chev">${ic('chevronRight', 13)}</span><span data-tip="${esc(t('tip.events'))}">${t('ev.title')}</span></summary><div id="events-body" class="events"></div></details></section>`;
   const consolePanel = `<section class="panel panel-events panel-console" id="sec-console">
       <details class="quiet" id="con-details">
-        <summary><span class="chev">${ic('chevronRight', 13)}</span><span data-tip="${esc(t('tip.console'))}">${t('con.title')}</span><span class="count" id="con-count"></span></summary>
+        <summary><span class="chev">${ic('chevronRight', 13)}</span><span data-tip="${esc(t('tip.console'))}">${t('con.title')}</span></summary>
         <div class="con-bar">
           <label class="con-filter"><input type="checkbox" id="con-err"><span>${t('con.errorsOnly')}</span></label>
           <span class="flex1"></span>
@@ -1918,14 +1918,12 @@ function bindConsole() {
   const det = $('#con-details');
   const logEl = $('#con-log');
   if (!det || !logEl) return;
-  const countEl = $('#con-count');
   const err = $('#con-err');
   const renderCon = () => {
     if (!logEl || !document.body.contains(logEl)) return;
     const nearBottom = logEl.scrollHeight - logEl.scrollTop - logEl.clientHeight < 40;
     if (!CON.lines.length) logEl.innerHTML = `<div class="muted sm">${t('con.empty')}</div>`;
     else logEl.innerHTML = CON.lines.map((r) => `<div class="con-line ${esc(r.level)}"><span class="ev-time">${fmtClock(r.ts)}</span><span class="con-text">${esc(r.text)}</span></div>`).join('');
-    if (countEl) countEl.textContent = CON.lines.length ? t('con.lines', { n: CON.lines.length }) : '';
     if (nearBottom) logEl.scrollTop = logEl.scrollHeight;
   };
   const load = async (reset) => {

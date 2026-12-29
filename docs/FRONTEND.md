@@ -29,6 +29,8 @@ Loaded by pywebview WebView2 from `http://127.0.0.1:<port>/`. `index.html` sets 
 - Editor render poll: `ED.renderPoll` (`setInterval` 1200 ms in `edStartPoll`, `edStopPoll` clears). While `st.rendering` it refreshes progress bar/stage; when `wasRendering` turns false it re-fetches full `/editor` state, calls `edApplyState` (rebuilds model from new `final.mp4`/`scenes.json`, reloads video `src` with `?t=<mtime>` cache-buster, reloads wave and thumbs via `thumb_t`/`wave_t` tokens) and toasts completion/error/cancelled.
 - Always use `edLeave()` (called when leaving editor route) to remove `document` `keydown` listener (`ED.keyHandler`), window `resize` listener, rAF loop (`ED.raf`), poll timers and pause/clear `<video>` `src` — otherwise global hotkeys leak into other pages.
 
+- Console (`bindConsole`) loads log rows when expanded and supports error filtering, copying and opening the log file. The summary shows only the Console label.
+
 ## 3. Editor module deep dive (`ED` model)
 
 ### Core state fields (`const ED = {...}`)
