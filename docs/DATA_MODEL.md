@@ -120,6 +120,7 @@ output/<BatchName>/                       (root configurable via settings.output
   final.mp4                               Final assembled video
   final.prev.mp4                          Previous final preserved before an editor rebuild
   scenes.json                             Manifest of last assembled final (see below)
+  chapters.txt                            Optional paste-ready YouTube chapters (`timecode title` lines), written on demand by `POST /api/batches/{id}/chapters/save`
 ```
 
 ### `output/<Batch>/scenes.json` schema (written by current `render_job` / `editor_render_job`)
@@ -148,6 +149,8 @@ output/<BatchName>/                       (root configurable via settings.output
   }
 }
 ```
+YouTube chapters are not stored in `scenes.json`: `chapters.build_chapters()` derives them on read from `total_duration` and each clip's `final_start` / `duration` / `title` (consecutive same-title editor pieces are merged, pieces shorter than 10 s are skipped/absorbed into the previous chapter, the first chapter is always `0:00`, and fewer than 3 valid chapters makes export unavailable). `batches.read_output_meta()` attaches the computed result as `output.chapters` / `/api/batches/{id}/chapters`.
+
 `editor.editor_state` tolerates missing keys via `.get(...)` defaults (older demo manifests without `clip_key` or `params` still open in editor; pieces can be rebuilt only for clips with valid cache or sources).
 
 ## 4. Content-addressed cache keys (why cache never serves stale video)

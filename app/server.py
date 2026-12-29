@@ -10,7 +10,7 @@ from fastapi import Body, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import cleanup, db, dialogs, editor, logs, notify, paths, pipeline, rating, scenes as scenes_mod, settings
+from . import chapters, cleanup, db, dialogs, editor, logs, notify, paths, pipeline, rating, scenes as scenes_mod, settings
 from .batches import read_output_meta, refresh_batch_status
 from .media import find_tool
 from .worker import worker
@@ -705,6 +705,32 @@ def cleanup_batch(batch_id: int, payload: dict = Body(default={})):
     db.log_event(batch_id, msg)
     notify.notify("cleanup_done", size=freed)
     return build_batch_state(batch_id)
+
+
+@app.get("/api/batches/{batch_id}/chapters")
+def get_chapters(batch_id: int):
+    b = get_batch(batch_id)
+    out = read_output_meta(b)
+    if not out:
+        raise HTTPException(404, "Итог ещё не собран")
+    return out.get("chapters") or chapters.build_chapters({})
+
+
+@app.post("/api/batches/{batch_id}/chapters/save")
+def save_chapters(batch_id: int):
+    b = get_batch(batch_id)
+    out = read_output_meta(b)
+    if not out:
+        raise HTTPException(404, "Итог ещё не собран")
+    ch = out.get("chapters") or {}
+    if not ch.get("ok") or not ch.get("text"):
+        raise HTTPException(400, "Для глав YouTube нужно минимум 3 главы по 10 секунд")
+    path = Path(out["dir"]) / "chapters.txt"
+    try:
+        path.write_text(ch["text"] + "\n", encoding="utf-8")
+    except Exception as e:
+        raise HTTPException(500, f"Не удалось сохранить файл: {e}")
+    return {"ok": True, "path": str(path), "count": ch.get("count", 0), "text": ch["text"]}
 
 
 @app.post("/api/batches/{batch_id}/open-folder")

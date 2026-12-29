@@ -64,6 +64,7 @@ const ICONS = {
   redo: '<path d="M21 7v6h-6"/><path d="M3 17a9 9 0 0 1 9-9 9 9 0 0 1 6 2.3L21 13"/>',
   grip: '<circle cx="9" cy="5" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="9" cy="19" r="1"/><circle cx="15" cy="5" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="15" cy="19" r="1"/>',
   swap: '<path d="M16 3l4 4-4 4"/><path d="M20 7H4"/><path d="M8 21l-4-4 4-4"/><path d="M4 17h16"/>',
+  download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/>',
   expand: '<path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/>',
   compress: '<path d="M8 3v3a2 2 0 0 1-2 2H3M21 8h-3a2 2 0 0 1-2-2V3M3 16h3a2 2 0 0 1 2 2v3M16 21v-3a2 2 0 0 1 2-2h3"/>',
 };
@@ -128,6 +129,7 @@ const I18N = {
     'act.render': 'Собрать итог', 'act.rebuild': 'Пересобрать итог', 'fab.clips': 'Клипов', 'fab.minutes': 'Хронометраж', 'fab.quality': 'Качество', 'fab.estimate': 'Размер и время', 'fab.rendering': 'Сборка…', 'act.hint': '{clips} клипов · {min} мин · {preset}', 'act.cancel': 'Отменить сборку', 'act.cancelAnalysis': 'Отменить анализ',
     'reason.rendering': 'Идёт сборка', 'reason.archived': 'Исходники удалены в архив', 'reason.selecting': 'Идёт подбор сцен', 'reason.noFiles': 'Сначала добавьте файлы', 'reason.analyzing': 'Идёт анализ файлов', 'reason.noReady': 'Нет готовых файлов', 'reason.noScenes': 'Не выбрано ни одной сцены',
     'res.openFolder': 'Открыть папку', 'res.uploadedBtn': 'Отметить как опубликованное', 'res.uploadedAt': 'Опубликовано · {when}', 'res.link': 'ссылка', 'res.toEditor': 'Перейти в редактор',
+    'res.copyChapters': 'Скопировать главы', 'res.saveChapters': 'Сохранить .txt',
     'res.stale': 'Сцены изменились после сборки, пересоберите итог', 'res.cleanup': 'Удалить исходники в корзину…',
     'res.sourcesN': '{n} файл(ов) · {size}', 'res.notUploaded': 'итог ещё не отмечен как опубликованный',
     'res.archived': 'Исходники удалены в корзину · освобождено {size}',
@@ -140,7 +142,7 @@ const I18N = {
     'con.title': 'Консоль', 'con.empty': 'Пока пусто', 'con.errorsOnly': 'Только ошибки', 'con.copy': 'Скопировать', 'con.open': 'Открыть файл', 'con.loading': 'Загрузка…',
     'cache.title': 'Кэш сборки', 'cache.desc': 'Нарезанные клипы итогов, миниатюры, волновые формы и временные файлы. Клипы позволяют редактору пересобирать итог без исходников. Расшифровки и сцены не удаляются.',
     'cache.size': 'Занято: {size}', 'cache.clear': 'Очистить кэш', 'cache.clearTitle': 'Очистить кэш сборки?', 'cache.clearText': 'Будут удалены клипы итогов, миниатюры, волны и временные файлы. Редактор сможет пересобрать итог из исходников, если они ещё на месте.', 'cache.cleared': 'Кэш очищен', 'cache.empty': 'Кэш пуст',
-    'toast.copied': 'Скопировано', 'toast.skipped': 'Пропущено: {list}', 'toast.uploaded': 'Отмечено как опубликованное', 'toast.cleaned': 'Исходники перемещены в корзину', 'toast.rating': 'Оценка сцен запущена',
+    'toast.copied': 'Скопировано', 'toast.chaptersSaved': 'Главы сохранены: {path}', 'toast.skipped': 'Пропущено: {list}', 'toast.uploaded': 'Отмечено как опубликованное', 'toast.cleaned': 'Исходники перемещены в корзину', 'toast.rating': 'Оценка сцен запущена',
     'skip.notFound': 'файл не найден', 'skip.dupe': 'уже в видео', 'skip.badPath': 'некорректный путь',
     'notif.analysisDone': 'Анализ завершён: {name}', 'notif.analysisError': 'Ошибка анализа: {name}', 'notif.ratingDone': 'Оценка сцен завершена: {name}', 'notif.analysisCancelled': 'Анализ отменён: {name}',
     'notif.renderDone': 'Итог собран: {name} · {min} мин, {size}', 'notif.renderError': 'Ошибка сборки', 'notif.renderCancelled': 'Сборка отменена',
@@ -229,6 +231,8 @@ const I18N = {
     'tip.openFolder': 'Открыть папку с готовым final.mp4 в проводнике.',
     'tip.uploaded': 'Отметить итог как опубликованный: видео получит статус «Опубликовано».',
     'tip.cleanup': 'После публикации исходники можно переместить в корзину Windows, чтобы освободить место.',
+    'tip.copyChapters': 'Скопировать главы с таймкодами для описания YouTube: первая начинается с 0:00, каждая не короче 10 секунд.',
+    'tip.saveChapters': 'Сохранить файл chapters.txt рядом с final.mp4.',
     'tip.toEditor': 'Открыть итог в редакторе: убрать или разрезать сцены и пересобрать final.mp4.',
     'tip.events': 'Что происходило с этим видео: этапы анализа, сборки и оценки.',
     'tip.console': 'Технический лог приложения: ошибки, предупреждения и что происходит внутри.',
@@ -310,6 +314,7 @@ const I18N = {
     'act.render': 'Assemble', 'act.rebuild': 'Rebuild', 'fab.clips': 'Clips', 'fab.minutes': 'Runtime', 'fab.quality': 'Quality', 'fab.estimate': 'Size and time', 'fab.rendering': 'Rendering…', 'act.hint': '{clips} clips · {min} min · {preset}', 'act.cancel': 'Cancel render', 'act.cancelAnalysis': 'Cancel analysis',
     'reason.rendering': 'Rendering in progress', 'reason.archived': 'Sources were moved to archive', 'reason.selecting': 'Selecting scenes in progress', 'reason.noFiles': 'Add files first', 'reason.analyzing': 'Analysis in progress', 'reason.noReady': 'No analyzed files', 'reason.noScenes': 'No scenes selected',
     'res.openFolder': 'Open folder', 'res.uploadedBtn': 'Mark as published', 'res.uploadedAt': 'Published · {when}', 'res.link': 'link', 'res.toEditor': 'Open in editor',
+    'res.copyChapters': 'Copy chapters', 'res.saveChapters': 'Save .txt',
     'res.stale': 'Scenes changed since the last build, rebuild the result', 'res.cleanup': 'Delete sources to Recycle Bin…',
     'res.sourcesN': '{n} file(s) · {size}', 'res.notUploaded': 'not marked as published yet',
     'res.archived': 'Sources moved to Recycle Bin · {size} freed',
@@ -322,7 +327,7 @@ const I18N = {
     'con.title': 'Console', 'con.empty': 'Empty so far', 'con.errorsOnly': 'Errors only', 'con.copy': 'Copy', 'con.open': 'Open file', 'con.loading': 'Loading…',
     'cache.title': 'Render cache', 'cache.desc': 'Cut result clips, thumbnails, waveforms and temporary files. Clips let the editor rebuild the result without source files. Transcripts and scenes are not deleted.',
     'cache.size': 'Used: {size}', 'cache.clear': 'Clear cache', 'cache.clearTitle': 'Clear the render cache?', 'cache.clearText': 'Result clips, thumbnails, waveforms and temporary files will be deleted. The editor can rebuild a result from sources if they are still there.', 'cache.cleared': 'Cache cleared', 'cache.empty': 'Cache is empty',
-    'toast.copied': 'Copied', 'toast.skipped': 'Skipped: {list}', 'toast.uploaded': 'Marked as published', 'toast.cleaned': 'Sources moved to Recycle Bin', 'toast.rating': 'Rating started',
+    'toast.copied': 'Copied', 'toast.chaptersSaved': 'Chapters saved: {path}', 'toast.skipped': 'Skipped: {list}', 'toast.uploaded': 'Marked as published', 'toast.cleaned': 'Sources moved to Recycle Bin', 'toast.rating': 'Rating started',
     'skip.notFound': 'file not found', 'skip.dupe': 'already in video', 'skip.badPath': 'invalid path',
     'notif.analysisDone': 'Analysis done: {name}', 'notif.analysisError': 'Analysis failed: {name}', 'notif.ratingDone': 'Scene rating done: {name}', 'notif.analysisCancelled': 'Analysis cancelled: {name}',
     'notif.renderDone': 'Result ready: {name} · {min} min, {size}', 'notif.renderError': 'Render failed', 'notif.renderCancelled': 'Render cancelled',
@@ -411,6 +416,8 @@ const I18N = {
     'tip.openFolder': 'Open the folder with the finished final.mp4 in Explorer.',
     'tip.uploaded': 'Mark the result as published: the video gets the Published status.',
     'tip.cleanup': 'After publishing, sources can be moved to the Windows Recycle Bin to free space.',
+    'tip.copyChapters': 'Copy chapters with timecodes for the YouTube description: the first starts at 0:00, each lasts at least 10 seconds.',
+    'tip.saveChapters': 'Save chapters.txt next to final.mp4.',
     'tip.toEditor': 'Open the result in the editor: remove or cut scenes and rebuild final.mp4.',
     'tip.events': 'What happened to this video: analysis, render and rating stages.',
     'tip.console': 'Technical app log: errors, warnings and what is going on inside.',
@@ -1958,6 +1965,10 @@ function renderResult(d) {
   } else if (b.status === 'uploaded') {
     html += `<span class="status green"><span class="dot"></span>${t('res.uploadedAt', { when: fmtTime(b.uploaded_at) })}</span>${b.upload_url ? ` · <a href="${esc(b.upload_url)}" target="_blank" rel="noreferrer">${t('res.link')}</a>` : ''}`;
   }
+  if (o.chapters && o.chapters.ok && o.chapters.text) {
+    html += `<button class="btn sm" id="btn-copy-chapters" data-tip="${esc(t('tip.copyChapters'))}">${ic('copy', 14)}${t('res.copyChapters')}</button>`;
+    html += `<button class="btn sm" id="btn-save-chapters" data-tip="${esc(t('tip.saveChapters'))}">${ic('download', 14)}${t('res.saveChapters')}</button>`;
+  }
   html += `<button class="btn sm" id="btn-to-editor" data-tip="${esc(t('tip.toEditor'))}">${ic('scissors', 14)}${t('res.toEditor')}</button>`;
   html += `<button class="btn sm" id="btn-open-folder" data-tip="${esc(t('tip.openFolder'))}">${ic('folder', 14)}${t('res.openFolder')}</button>`;
   html += `</div>`;
@@ -1979,6 +1990,26 @@ function renderResult(d) {
   };
   const edBtn = $('#btn-to-editor', el);
   if (edBtn) edBtn.onclick = () => { location.hash = '#/editor/' + route.id; };
+  const copyChBtn = $('#btn-copy-chapters', el);
+  if (copyChBtn) copyChBtn.onclick = async () => {
+    const txt = (o.chapters && o.chapters.text) || '';
+    if (!txt) return;
+    try { await navigator.clipboard.writeText(txt); toast(t('toast.copied')); }
+    catch (err) {
+      const ta = document.createElement('textarea');
+      ta.value = txt; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); toast(t('toast.copied')); } catch (err2) { toast(t('common.retry'), 'error'); }
+      ta.remove();
+    }
+  };
+  const saveChBtn = $('#btn-save-chapters', el);
+  if (saveChBtn) saveChBtn.onclick = async () => {
+    try {
+      const res = await api('POST', `/api/batches/${route.id}/chapters/save`, {});
+      toast(t('toast.chaptersSaved', { path: res.path || '' }), 'ok');
+    } catch (err) { toast(err.message, 'error'); }
+  };
   const upBtn = $('#btn-uploaded', el);
   if (upBtn) upBtn.onclick = async () => {
     try { const st = await api('POST', `/api/batches/${route.id}/uploaded`, {}); applyBatchState(st, false); toast(t('toast.uploaded')); }

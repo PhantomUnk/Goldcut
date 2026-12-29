@@ -1,7 +1,7 @@
 import json
 from pathlib import Path
 
-from . import db, paths
+from . import chapters, db, paths
 
 
 def workdir(file_id: int) -> Path:
@@ -45,7 +45,7 @@ def read_output_meta(batch: dict):
     if sj.exists():
         try:
             data = json.loads(sj.read_text(encoding="utf-8"))
-            meta.update({"duration": data.get("total_duration")})
+            meta.update({"duration": data.get("total_duration"), "chapters": chapters.build_chapters(data)})
         except Exception:
             pass
     meta["stale"] = batch["status"] in ("analyzing", "review", "rendering")

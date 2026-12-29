@@ -96,26 +96,25 @@ Status legend: `[ ]` todo, `[x]` done.
 - Implement pure backend helper producing chapters + endpoint(s), UI copy/save buttons with tooltips, i18n ru/en.
 
 ### Implementation
-- [ ] Add pure helper (e.g. `app/chapters.py` or in `batches.py` — low-level module, no heavy deps) `build_chapters(meta)` / `format_chapters` / `write_chapters`.
-- [ ] `app/server.py`: endpoint `GET /api/batches/{id}/chapters` (and `POST .../chapters/file` or include text in state/result payload? Check `read_output_meta`/state payload) — decide simple: include chapters in `/state` result meta if final exists, plus `POST /api/batches/{id}/chapters/save` writes `chapters.txt` to output dir? Or UI copy + save endpoint. Keep consistent and documented.
-- [ ] `app/server.py` / `app/batches.py`: read `scenes.json` clips (`final_start`, `duration`, `title`, etc.) and generate chapters.
-- [ ] `app/static/app.js`: result section buttons (copy chapters, save chapters .txt) shown when chapters available; i18n `chapters.*` ru/en; tooltips; escape titles.
-- [ ] `app/static/style.css` if needed.
-- [ ] Docs: `docs/API.md`, `docs/FRONTEND.md`, `docs/DATA_MODEL.md` if new file/output.
-- [ ] Tests via isolated DB + synthetic `scenes.json` (first 0:00, >=10 s, >=3, merge/skip, <3 unavailable), commit 4.
+- [x] Add pure helper `app/chapters.py`: `build_chapters(meta)` / `format_time` (merges consecutive same-title clips, skips pieces <10 s, first `0:00`, >=3 chapters, `m:ss`/`h:mm:ss`, fallback titles).
+- [x] `app/batches.py` `read_output_meta()` attaches computed `chapters` to output meta; `app/server.py` endpoints `GET /api/batches/{id}/chapters` and `POST /api/batches/{id}/chapters/save` (writes `chapters.txt` to output dir).
+- [x] `app/static/app.js`: result section buttons (copy chapters `#btn-copy-chapters`, save `#btn-save-chapters`) shown when chapters ok; i18n `res.*`/`tip.*`/`toast.chaptersSaved` ru/en, tooltips; `ICONS.download`.
+- [x] `app/static/style.css`: no changes needed (existing `.res-actions` button styles).
+- [x] Docs: `docs/API.md`, `docs/FRONTEND.md`, `docs/DATA_MODEL.md`, `ARCHITECTURE.md`.
+- [x] Tests via isolated DB + synthetic `scenes.json` (first 0:00, >=10 s, >=3, merge/skip short pieces, <3 unavailable, save file, 404/400), commit 4.
 
 ---
 
 ## Verification checklist (all features)
-- [ ] `.venv/Scripts/python.exe scripts/check_project.py` passes.
-- [ ] Backend smoke test on isolated temp copy with monkeypatched `paths.*`, `server.worker.start = lambda: None`, mocked LLM, no real user data/secrets; clean temp dirs.
-- [ ] Commits on local `main`, English messages, no push.
-- [ ] Docs in sync (`ARCHITECTURE.md`, `docs/API.md`, `docs/DATA_MODEL.md`, `docs/FRONTEND.md`).
+- [x] `.venv/Scripts/python.exe scripts/check_project.py` passes.
+- [x] Backend smoke test on isolated temp copy with monkeypatched `paths.*`, `server.worker.start = lambda: None`, mocked LLM, no real user data/secrets; clean temp dirs.
+- [x] Commits on local `main`, English messages, no push.
+- [x] Docs in sync (`ARCHITECTURE.md`, `docs/API.md`, `docs/DATA_MODEL.md`, `docs/FRONTEND.md`).
 
 ## Progress log
 - [x] Baseline check passed at HEAD `1e5b4b6`.
 - [x] Feature 1 committed (parallel transcription up to 8, warning >3).
 - [x] Feature 2 committed (editor fullscreen + Ctrl+~).
 - [x] Feature 3 committed (first-run onboarding tutorial).
-- [ ] Feature 4 committed.
-- [ ] Final docs/status update.
+- [x] Feature 4 committed (YouTube chapters text export).
+- [x] Final docs/status update.
