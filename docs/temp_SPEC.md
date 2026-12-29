@@ -23,14 +23,14 @@ Status legend: `[ ]` todo, `[x]` done.
 - User hardware reference: RTX 4060 Ti 8 GB.
 
 ### Implementation
-- [ ] `app/worker.py`: `start()` and `set_parallel()` clamp `1..8`.
-- [ ] `app/server.py`: `_clean_transcribe()` clamp `parallel` `1..8`.
-- [ ] `app/static/app.js`: dev page parallel seg buttons `1..8`; warning element shown when active > 3; save sends parsed value.
-- [ ] `app/static/app.js`: i18n strings in both `ru` and `en` (no em dash, matching placeholders).
-- [ ] Docs: `ARCHITECTURE.md`, `docs/API.md`, `docs/DATA_MODEL.md` / `docs/FRONTEND.md` as needed.
-- [ ] `scripts/check_project.py` passes.
-- [ ] Isolated backend smoke test (clamp 8, default 2, >8 clamped, <1 clamped).
-- [ ] Commit 1.
+- [x] `app/worker.py`: `start()` and `set_parallel()` clamp `1..8`.
+- [x] `app/server.py`: `_clean_transcribe()` clamp `parallel` `1..8`.
+- [x] `app/static/app.js`: dev page parallel seg buttons `1..8`; warning element shown when active > 3; save sends parsed value.
+- [x] `app/static/app.js`: i18n strings in both `ru` and `en` (no em dash, matching placeholders).
+- [x] Docs: `ARCHITECTURE.md`, `docs/API.md`, `docs/DATA_MODEL.md` / `docs/FRONTEND.md` as needed.
+- [x] `scripts/check_project.py` passes.
+- [x] Isolated backend smoke test (clamp 8, default 2, >8 clamped, <1 clamped).
+- [x] Commit 1.
 
 ---
 
@@ -114,7 +114,7 @@ Status legend: `[ ]` todo, `[x]` done.
 
 ## Progress log
 - [x] Baseline check passed at HEAD `1e5b4b6`.
-- [ ] Feature 1 committed.
+- [x] Feature 1 committed (parallel transcription up to 8, warning >3).
 - [ ] Feature 2 committed.
 - [ ] Feature 3 committed.
 - [ ] Feature 4 committed.

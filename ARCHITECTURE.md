@@ -15,7 +15,7 @@ Everything runs in **one Python process** (`run.py` → `app/__main__.main()`). 
 Main OS thread          pywebview WebView2 window (frameless, custom JS header bridge JsApi), tray icon callbacks
 └─ Daemon thread uvicorn  FastAPI app from app/server.py on http://127.0.0.1:<port> (first free from 8765, or --port)
    ├─ worker._loop (thread "worker")
-   │   └─ ThreadPoolExecutor ("analyze") for analyze tasks, parallel 1..3 from transcribe.parallel
+   │   └─ ThreadPoolExecutor ("analyze") for analyze tasks, parallel 1..8 from transcribe.parallel (default 2; >3 warns about VRAM)
    │      (each slot has its own Whisper model slot or falls back to shared model lock + CPU)
    └─ Scheduled serial jobs on worker thread: rate, render, editor_render (never parallel renders)
 Tray icon (pystray in its own thread when enabled) + toast/balloon notifications via notify.set_sender callback.
@@ -162,7 +162,7 @@ Requires `confirm: true`. Computes source files + optional `data/cache/clips/<ba
 3. **Subprocess calls:** always list of args, `shell=False`, `creationflags=CREATE_NO_WINDOW` on Windows (`media._flags()` or explicit flags in `editor.py`/`features.py`).
 4. **ffmpeg:** prefer bundled `tools/ffmpeg/bin` (7.1.1 — its NVENC works with NVIDIA driver 581; ffmpeg 9.x requires driver ≥610). Lookup order: bundled (frozen `_MEIPASS/tools/ffmpeg/bin` or `APP_DIR/tools/ffmpeg/bin`) → `PATH` (`shutil.which`).
 5. **UI rules:** strings via `I18N` (`ru` and `en` both, exact `{placeholder}` names), **no em dash `—` anywhere in UI strings** (use `·`, `-` or `:`), `esc()` on all dynamic text inserted into `innerHTML`, no CDN/external fonts/scripts, tooltips via `data-tip`/`data-tip-head`.
-6. **Worker vs HTTP:** HTTP handlers only touch SQLite/queue; state must survive process restart (`Worker.recover()` runs on `start()`). Renders never run concurrently with other renders; analysis uses bounded thread pool (1–3 slots) with separate Whisper model instances or shared lock.
+6. **Worker vs HTTP:** HTTP handlers only touch SQLite/queue; state must survive process restart (`Worker.recover()` runs on `start()`). Renders never run concurrently with other renders; analysis uses bounded thread pool (1–8 slots, default 2) with separate Whisper model instances or shared lock.
 
 ## 7. Verifying changes
 

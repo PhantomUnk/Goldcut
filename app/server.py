@@ -984,7 +984,7 @@ def _clean_transcribe(d):
         base["language"] = (str(d.get("language", base["language"]) or "auto").strip()[:12]) or "auto"
         base["beam_size"] = int(_clamp_float(d.get("beam_size", base["beam_size"]), 1, 10, base["beam_size"]))
         base["vad_filter"] = bool(d.get("vad_filter", base["vad_filter"]))
-        base["parallel"] = int(_clamp_float(d.get("parallel", base["parallel"]), 1, 3, base["parallel"]))
+        base["parallel"] = int(_clamp_float(d.get("parallel", base["parallel"]), 1, 8, base["parallel"]))
     return base
 
 

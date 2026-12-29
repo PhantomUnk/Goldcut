@@ -158,7 +158,7 @@ const I18N = {
     'dev.title': 'Режим разработчика', 'dev.open': 'Открыть меню разработчика', 'dev.back': 'Настройки', 'dev.saved': 'Сохранено',
     'dev.prompt': 'Системный промпт оценки сцен', 'dev.promptDesc': 'Заголовок и описание сцен пишутся на языке речи сцены. Важно: уже полученные оценки хранятся в базе и сами не меняются. Чтобы применить промпт к разобранному видео, нажмите «Оценить заново» в списке сцен этого видео.', 'dev.promptReset': 'Сбросить на стандартный', 'dev.promptDefault': 'стандартный', 'dev.promptVer': 'встроенный v{v}', 'dev.promptCustom': 'свой',
     'dev.rating': 'Параметры оценки (LLM)', 'dev.temp': 'Температура', 'dev.maxTokens': 'Максимум токенов', 'dev.batchSize': 'Сцен в запросе',
-    'dev.whisper': 'Распознавание речи', 'dev.language': 'Язык', 'dev.beam': 'Beam size', 'dev.parallel': 'Параллельных файлов', 'dev.vad': 'VAD-фильтр', 'dev.fallback': 'Запасная модель', 'dev.parallelNote': 'Параллельность применяется сразу после сохранения. Язык auto означает автоопределение.',
+    'dev.whisper': 'Распознавание речи', 'dev.language': 'Язык', 'dev.beam': 'Beam size', 'dev.parallel': 'Параллельных файлов', 'dev.vad': 'VAD-фильтр', 'dev.fallback': 'Запасная модель', 'dev.parallelNote': 'Параллельность применяется сразу после сохранения. Язык auto означает автоопределение.', 'dev.parallelWarn': 'Больше 3 файлов может не хватить видеопамяти (особенно на 8 ГБ). Если начнутся ошибки, снизьте значение.',
     'dev.presets': 'Пресеты качества', 'dev.cq': 'CQ', 'dev.mbps': 'Мбит/с (эталон 1080p60)', 'dev.speed': 'Скорость рендера (× реального времени)',
     'dev.render': 'Рендер', 'dev.nvenc': 'Пресет NVENC', 'dev.lookahead': 'Lookahead', 'dev.maxrate': 'Maxrate', 'dev.bufsize': 'Bufsize', 'dev.abr': 'Аудио, битрейт',
     'dev.smart': 'Умный отбор и нарезка', 'dev.smartHint': 'Параметры применяются к следующему анализу и оценке; авто-цель и обрезка вокруг цитаты пересчитывают отбор сразу.', 'dev.featEnabled': 'Аудио-фичи (смех, перекрытие голосов, громкость игры)', 'dev.featMotion': 'Учитывать движение кадров (медленно)', 'dev.featStrength': 'Сила бонуса фич', 'dev.rerank': 'Второй проход (переранжирование всех сцен)', 'dev.hookEnabled': 'Обрезка длинных сцен вокруг цитаты (hook)', 'dev.hookMinScene': 'Обрезать сцены длиннее, с', 'dev.hookWindow': 'Окно вокруг цитаты, с', 'dev.hookMinClip': 'Минимальная длина клипа, с', 'dev.autoTarget': 'Авто-хронометраж', 'dev.autoShare': 'Доля от материала', 'dev.autoMin': 'Минимум, мин', 'dev.autoMax': 'Максимум, мин', 'dev.autoThreshold': 'Порог оценки', 'dev.autoGap': 'Разрыв оценок для колена', 'dev.defaults': 'По умолчанию для новых видео', 'dev.target': 'Хронометраж', 'dev.scene': 'Сцены', 'dev.sound': 'Звук', 'dev.info': 'Системная информация',
@@ -331,7 +331,7 @@ const I18N = {
     'dev.title': 'Developer mode', 'dev.open': 'Open developer menu', 'dev.back': 'Settings', 'dev.saved': 'Saved',
     'dev.prompt': 'Scene rating system prompt', 'dev.promptDesc': 'Scene titles and summaries follow the speech language. Note: existing scores are stored in the database and do not change on their own. To apply the prompt to an analyzed video, click Rate again in its scene list.', 'dev.promptReset': 'Reset to default', 'dev.promptDefault': 'default', 'dev.promptVer': 'built-in v{v}', 'dev.promptCustom': 'custom',
     'dev.rating': 'Rating parameters (LLM)', 'dev.temp': 'Temperature', 'dev.maxTokens': 'Max tokens', 'dev.batchSize': 'Scenes per request',
-    'dev.whisper': 'Speech recognition', 'dev.language': 'Language', 'dev.beam': 'Beam size', 'dev.parallel': 'Parallel files', 'dev.vad': 'VAD filter', 'dev.fallback': 'Fallback model', 'dev.parallelNote': 'Parallelism applies right after saving. Language auto means auto-detect.',
+    'dev.whisper': 'Speech recognition', 'dev.language': 'Language', 'dev.beam': 'Beam size', 'dev.parallel': 'Parallel files', 'dev.vad': 'VAD filter', 'dev.fallback': 'Fallback model', 'dev.parallelNote': 'Parallelism applies right after saving. Language auto means auto-detect.', 'dev.parallelWarn': 'More than 3 files may exceed GPU memory (especially on 8 GB). If errors appear, lower the value.',
     'dev.presets': 'Quality presets', 'dev.cq': 'CQ', 'dev.mbps': 'Mbps (1080p60 reference)', 'dev.speed': 'Render speed (× realtime)',
     'dev.render': 'Render', 'dev.nvenc': 'NVENC preset', 'dev.lookahead': 'Lookahead', 'dev.maxrate': 'Maxrate', 'dev.bufsize': 'Bufsize', 'dev.abr': 'Audio bitrate',
     'dev.smart': 'Smart selection and cutting', 'dev.smartHint': 'Applied on the next analysis/rating; auto runtime and hook trimming re-select immediately.', 'dev.featEnabled': 'Audio features (laughter, voice overlap, game loudness)', 'dev.featMotion': 'Use frame motion (slow)', 'dev.featStrength': 'Feature bonus strength', 'dev.rerank': 'Second pass (rerank all scenes)', 'dev.hookEnabled': 'Trim long scenes around the hook', 'dev.hookMinScene': 'Trim scenes longer than, s', 'dev.hookWindow': 'Window around the hook, s', 'dev.hookMinClip': 'Min clip length, s', 'dev.autoTarget': 'Auto runtime', 'dev.autoShare': 'Share of the material', 'dev.autoMin': 'Minimum, min', 'dev.autoMax': 'Maximum, min', 'dev.autoThreshold': 'Score threshold', 'dev.autoGap': 'Score gap for knee', 'dev.defaults': 'Defaults for new videos', 'dev.target': 'Runtime', 'dev.scene': 'Scenes', 'dev.sound': 'Sound', 'dev.info': 'System info',
@@ -2371,13 +2371,14 @@ async function renderDev() {
       <div class="panel-head"><h2 class="panel-title">${t('dev.whisper')}</h2></div>
       <div class="form-grid-3">
         <div class="field"><span class="field-label" data-tip="${esc(t('tip.whisperModel'))}">${t('sp.model')}</span><div class="seg" id="d-wmodel">${wmodels.map((m) => `<button type="button" data-wm="${esc(m)}" class="${m === s.whisper_model ? 'active' : ''}">${esc(m)}</button>`).join('')}</div></div>
-        <div class="field"><span class="field-label" data-tip="${esc(t('tip.parallel'))}">${t('dev.parallel')}</span><div class="seg" id="d-parallel">${[1, 2, 3].map((n) => `<button type="button" data-par="${n}" class="${Number(tc.parallel || 2) === n ? 'active' : ''}">${n}</button>`).join('')}</div></div>
+        <div class="field"><span class="field-label" data-tip="${esc(t('tip.parallel'))}">${t('dev.parallel')}</span><div class="seg" id="d-parallel">${[1, 2, 3, 4, 5, 6, 7, 8].map((n) => `<button type="button" data-par="${n}" class="${Number(tc.parallel || 2) === n ? 'active' : ''}">${n}</button>`).join('')}</div></div>
         <label class="field"><span class="field-label" data-tip="${esc(t('tip.language'))}">${t('dev.language')}</span><input id="d-lang" type="text" value="${esc(tc.language || 'auto')}"></label>
         ${devRow(t('dev.beam'), spin('d-beam', tc.beam_size ?? 5, 'min="1" max="10" step="1"'), 'tip.beam')}
         <label class="field"><span class="field-label" data-tip="${esc(t('tip.fallback'))}">${t('dev.fallback')}</span><input id="d-fallback" type="text" value="${esc(s.whisper_fallback_model || 'medium')}"></label>
         <div class="field"><span class="field-label" data-tip="${esc(t('tip.vad'))}">${t('dev.vad')}</span><label class="switch"><input type="checkbox" id="d-vad" ${tc.vad_filter !== false ? 'checked' : ''}><span class="sw-track"></span></label></div>
       </div>
       <div class="info-line">${t('dev.parallelNote')}</div>
+      <div class="par-warn" id="d-parallel-warn" style="${Number(tc.parallel || 2) > 3 ? '' : 'display:none'}">${t('dev.parallelWarn')}</div>
     </section>
 
     <section class="panel">
@@ -2434,6 +2435,10 @@ async function renderDev() {
       const btn = e.target.closest('button');
       if (!btn || btn.classList.contains('active')) return;
       $$('button', el).forEach((b) => b.classList.toggle('active', b === btn));
+      if (root === '#d-parallel') {
+        const warn = $('#d-parallel-warn');
+        if (warn) warn.style.display = parseInt(btn.dataset.par, 10) > 3 ? '' : 'none';
+      }
     };
   };
   ['#d-wmodel', '#d-parallel', '#d-nvenc'].forEach(bindSeg);

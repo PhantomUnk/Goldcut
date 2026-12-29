@@ -33,7 +33,7 @@ class Worker:
     def start(self):
         try:
             cfg = settings.get_app_settings().get("transcribe") or {}
-            self.parallel = max(1, min(3, int(cfg.get("parallel", 2))))
+            self.parallel = max(1, min(8, int(cfg.get("parallel", 2))))
         except Exception:
             self.parallel = 2
         self.executor = ThreadPoolExecutor(max_workers=self.parallel, thread_name_prefix="analyze")
@@ -42,7 +42,7 @@ class Worker:
 
     def set_parallel(self, n: int):
         try:
-            n = max(1, min(3, int(n)))
+            n = max(1, min(8, int(n)))
         except (TypeError, ValueError):
             return
         if n == self.parallel or self.executor is None:
