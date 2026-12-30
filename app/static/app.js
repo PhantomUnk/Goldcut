@@ -1356,7 +1356,8 @@ function trackMetaText(tk) {
   if (tk.codec) parts.push(String(tk.codec).toUpperCase());
   const ch = tk.channel_layout || (tk.channels ? String(tk.channels) + (LANG === 'en' ? ' ch' : ' кан.') : '');
   if (ch) parts.push(ch);
-  if (tk.language) parts.push(String(tk.language));
+  const lang = String(tk.language || '').trim();
+  if (lang && !/^(und|unknown)$/i.test(lang)) parts.push(lang);
   if (tk.title) parts.push(String(tk.title));
   return parts.join(' · ');
 }
