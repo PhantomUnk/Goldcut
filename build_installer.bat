@@ -38,14 +38,35 @@ if not exist "%ISCC%" (
   exit /b 1
 )
 
+if not exist "release" mkdir "release"
+set "TMPNAME=GoldcutSetup.build%RANDOM%"
+set "TMPOUT=release\%TMPNAME%.exe"
+
 echo Building installer release\GoldcutSetup.exe ...
-"%ISCC%" /Qp /O"%CD%\release" /FGoldcutSetup "installer\Goldcut.iss"
+"%ISCC%" /Qp /O"%CD%\release" /F%TMPNAME% "installer\Goldcut.iss"
 if errorlevel 1 (
+  if exist "%TMPOUT%" del /f /q "%TMPOUT%" >nul 2>nul
   echo ERROR: Inno Setup compilation failed.
   exit /b 1
 )
-if not exist "release\GoldcutSetup.exe" (
-  echo ERROR: release\GoldcutSetup.exe was not produced.
+if not exist "%TMPOUT%" (
+  echo ERROR: Inno Setup output was not produced.
+  exit /b 1
+)
+
+if exist "release\GoldcutSetup.exe" del /f /q "release\GoldcutSetup.exe" >nul 2>nul
+if exist "release\GoldcutSetup.exe" (
+  timeout /t 2 /nobreak >nul
+  del /f /q "release\GoldcutSetup.exe" >nul 2>nul
+)
+if exist "release\GoldcutSetup.exe" (
+  del /f /q "%TMPOUT%" >nul 2>nul
+  echo ERROR: Cannot replace release\GoldcutSetup.exe. Close programs using it or exclude release\ from antivirus and re-run.
+  exit /b 1
+)
+move /Y "%TMPOUT%" "release\GoldcutSetup.exe" >nul
+if errorlevel 1 (
+  echo ERROR: Cannot move installer to release\GoldcutSetup.exe.
   exit /b 1
 )
 echo.

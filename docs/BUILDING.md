@@ -126,7 +126,7 @@ build_installer.bat               :: builds app via build.bat, then compiles ins
 build_installer.bat --skip-build  :: packages existing dist/Goldcut without rebuilding app
 ```
 
-- Uses Inno Setup 6: auto-detects `ISCC.exe` in per-user and system install folders or installs it via `winget install JRSoftware.InnoSetup`.
+- Uses Inno Setup 6: auto-detects `ISCC.exe` in per-user and system install folders or installs it via `winget install JRSoftware.InnoSetup`. Compiles to a temporary `release\GoldcutSetup.build*.exe` first and renames it to `GoldcutSetup.exe` on success, avoiding antivirus/file-handle locks on the final name during Inno Setup's `EndUpdateResource` step (leaves any previous installer intact if compilation fails).
 - Output: `release/GoldcutSetup.exe` (LZMA2/max compressed). `release/` and `installer/Output/` are gitignored — attach the file to GitHub Releases rather than committing it to git.
 - `installer/Goldcut.iss` settings worth knowing:
   - `PrivilegesRequired=lowest` and default `DefaultDirName={localappdata}\Programs\Goldcut` so the app can write `data/` and `output/` next to `Goldcut.exe` without admin elevation (user can pick another folder in wizard).
