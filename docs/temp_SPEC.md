@@ -79,7 +79,7 @@ Batch status derivation (`refresh_batch_status`):
 
 - I18N ru/en: role names, track metadata, «Начать анализ», validation/confirm strings, tooltips; no em dash.
 - Files panel:
-  - per file: probed metadata line; per-track rows with track number/label, metadata summary (codec, channels, language, title), role `<select>` (Голос/Звук/Игнор), gain slider (shared or per-file location handled by gains panel split).
+  - per file: probed metadata line; per-track rows with track number/label, metadata summary (codec, channels, language, title), compact custom role dropdown styled like settings (Голос/Звук/Игнор), gain slider (shared or per-file location handled by gains panel split).
   - pre-analysis state `fstatus.configured` ("Готов к анализу"/"Ready to analyze"): show "Начать анализ" button (batch-level in files panel header or panel action) enabled only when validation passes; disabled with reason when no Voice. Show inline warning for file with no Voice.
   - role change on analyzed file (`status !== 'configured'` and not active/ready? specifically any non-configured): confirm modal warning; on confirm PATCH with `confirm: true` (backend auto-restarts analysis).
   - keep remove/move/reverse/retry/reanalyze.

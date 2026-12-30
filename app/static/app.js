@@ -821,8 +821,8 @@ function openFloatMenu(anchor, cfg, onPick) {
 
 // dropdown registry for settings-like pages
 const DD = {};
-function ddButton(id) {
-  return `<button type="button" class="dd-btn" id="${id}"><span class="dd-val" id="${id}-val"></span><span class="dd-chev">${ic('chevronDown', 14)}</span></button>`;
+function ddButton(id, attrs = '') {
+  return `<button type="button" class="dd-btn" id="${id}"${attrs ? ' ' + attrs : ''}><span class="dd-val" id="${id}-val"></span><span class="dd-chev">${ic('chevronDown', 14)}</span></button>`;
 }
 function ddSet(id, cfg) { DD[id] = cfg; }
 function ddRender(id) {
@@ -1217,11 +1217,13 @@ async function pollBatch() {
 function batchShellHtml() {
   const layout = LAYOUTS.includes(document.documentElement.dataset.layout) ? document.documentElement.dataset.layout : 'console';
   const files = `<section class="panel panel-files" id="sec-files">
-      <div class="panel-head">
+      <div class="panel-head files-head">
         <h2 class="panel-title">${t('files.title')} <span class="count" id="files-count"></span></h2>
-        <button class="btn primary sm hidden" id="btn-analyze" type="button" data-tip="${esc(t('tip.analyze'))}">${ic('play', 13)}${t('files.analyze')}</button>
-        <button class="btn sm" id="btn-add-files">${ic('plus')}${t('files.add')}</button>
-        <button class="btn ghost sm hidden" id="btn-reverse-files" type="button" data-tip="${esc(t('tip.filesReverse'))}" data-tip-head="${esc(t('files.reverse'))}">${ic('swap', 13)}${t('files.reverse')}</button>
+        <div class="files-actions">
+          <button class="btn primary sm hidden" id="btn-analyze" type="button" data-tip="${esc(t('tip.analyze'))}">${ic('play', 13)}${t('files.analyze')}</button>
+          <button class="btn sm" id="btn-add-files">${ic('plus')}${t('files.add')}</button>
+          <button class="btn ghost sm hidden" id="btn-reverse-files" type="button" data-tip="${esc(t('tip.filesReverse'))}" data-tip-head="${esc(t('files.reverse'))}">${ic('swap', 13)}${t('files.reverse')}</button>
+        </div>
       </div>
       <div id="files-list"></div>
     </section>`;
@@ -1824,11 +1826,11 @@ function renderFiles(d) {
     const trackRows = tracks.length ? `<div class="file-tracks">${tracks.map((tk, i) => {
       const role = roles[i] || 'ignore';
       const mt = trackMetaText(tk);
-      const opts = ['voice', 'app', 'ignore'].map((r) => `<option value="${r}"${r === role ? ' selected' : ''}>${esc(t('role.' + r))}</option>`).join('');
+      const roleId = `track-role-${f.id}-${i}`;
       return `<div class="track-row ${role === 'ignore' ? 'is-ignore' : ''}">
         <span class="track-num">${i + 1}</span>
         <span class="track-main"><span class="track-name">${esc(t('files.track', { n: i + 1 }))}</span>${mt ? `<span class="track-meta">${esc(mt)}</span>` : ''}</span>
-        <select class="track-role" data-role-fid="${f.id}" data-role-idx="${i}" data-tip="${esc(t('tip.role'))}" ${locked ? 'disabled' : ''}>${opts}</select>
+        ${ddButton(roleId, `data-role-fid="${f.id}" data-role-idx="${i}" data-tip="${esc(t('tip.role'))}"${locked ? ' disabled' : ''}`)}
       </div>`;
     }).join('')}</div>` : '';
     const noAudio = !tracks.length;
@@ -1870,8 +1872,18 @@ function renderFiles(d) {
       </div>
     </div>`;
   }).join('');
-  $$('[data-role-fid]', el).forEach((sel) => {
-    sel.onchange = () => changeTrackRole(parseInt(sel.dataset.roleFid, 10), parseInt(sel.dataset.roleIdx, 10), sel.value);
+  const roleItems = ['voice', 'app', 'ignore'].map((r) => ({ value: r, label: t('role.' + r) }));
+  $$('[data-role-fid]', el).forEach((btn) => {
+    const fid = parseInt(btn.dataset.roleFid, 10);
+    const idx = parseInt(btn.dataset.roleIdx, 10);
+    const f = d.files.find((x) => x.id === fid);
+    const cur = ((f && f.roles) || [])[idx] || 'ignore';
+    ddSet(btn.id, {
+      items: roleItems,
+      value: cur,
+      onChange: (v) => changeTrackRole(fid, idx, v),
+    });
+    ddBind(btn.id);
   });
   $$('[data-retry]', el).forEach((btn) => {
     btn.onclick = async () => {
