@@ -1,4 +1,5 @@
 import collections
+import faulthandler
 import json
 import logging
 import sys
@@ -9,6 +10,7 @@ from pathlib import Path
 
 from . import paths
 
+_CRASH_FILE = None
 _LOCK = threading.RLock()
 _BUF = collections.deque(maxlen=1500)
 _SEQ = 0
@@ -20,6 +22,10 @@ _KEEP_FILE_LINES = 2500
 
 def log_path() -> Path:
     return paths.DATA_DIR / "logs" / "console.log"
+
+
+def crash_path() -> Path:
+    return paths.DATA_DIR / "logs" / "crash.log"
 
 
 def _ensure_loaded():
@@ -145,11 +151,23 @@ class _LogHandler(logging.Handler):
 
 
 def install():
-    global _INSTALLED
+    global _INSTALLED, _CRASH_FILE
     _ensure_loaded()
     if _INSTALLED:
         return
     _INSTALLED = True
+    try:
+        if not faulthandler.is_enabled():
+            cp = crash_path()
+            cp.parent.mkdir(parents=True, exist_ok=True)
+            if cp.exists() and cp.stat().st_size > 200_000:
+                cp.write_text("", "utf-8")
+            f = open(cp, "a", encoding="utf-8", buffering=1)
+            f.write(f"\n=== Goldcut start {time.strftime('%Y-%m-%d %H:%M:%S')} ===\n")
+            faulthandler.enable(file=f)
+            _CRASH_FILE = f
+    except Exception:
+        pass
     try:
         if sys.stdout is not None and not isinstance(sys.stdout, _Tee):
             sys.stdout = _Tee(sys.stdout, "info")

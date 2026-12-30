@@ -78,7 +78,7 @@ flowchart BT
 | File | Responsibility | Key exports / entry points | Internal imports |
 |---|---|---|---|
 | `__init__.py` | Empty package marker | — | — |
-| `__main__.py` | CLI (`--no-window`, `--port`, `--verify-build [--verify-out file.json]`), single-instance Windows mutex, single uvicorn thread, pywebview frameless window & `JsApi` bridge, custom window drag/resize/maximize, tray wiring, shutdown (`cancel_event`, `should_exit`), `logs.install()` | `main`, `JsApi`, `find_port`, `wait_server` | `settings`, `notify`, `tray`, `paths` (+ lazy `logs`, `dialogs`, `server`, `worker`) |
+| `__main__.py` | CLI (`--no-window`, `--port`, `--verify-build [--verify-out file.json]`, checks bundled `msvcp140.dll`/`vcruntime140*.dll` versions), single-instance Windows mutex, single uvicorn thread, pywebview frameless window & `JsApi` bridge, custom window drag/resize/maximize, tray wiring, shutdown (`cancel_event`, `should_exit`), `logs.install()` | `main`, `JsApi`, `find_port`, `wait_server`, `_file_version` | `settings`, `notify`, `tray`, `paths` (+ lazy `logs`, `dialogs`, `server`, `worker`) |
 | `paths.py` | Frozen vs dev path resolution (`is_frozen`, `app_dir` = exe dir when frozen else repo root, `static_dir` = `_MEIPASS/app/static` when frozen), constants `DATA_DIR`, `WORK_DIR`, `TMP_DIR`, `CACHE_DIR`, `DB_PATH`, `ENV_PATH`, `DEFAULT_OUTPUT_DIR` | `app_dir`, `static_dir`, path constants | none |
 | `db.py` | Thin SQLite layer: `SCHEMA` DDL, `_ensure_columns` additive migrations (`ALTER TABLE`), per-op connection (`sqlite3.Row`, `PRAGMA foreign_keys=ON`, commit/rollback), global `RLock` | `init_db`, `tx`, `query`, `query_one`, `execute`, `log_event`, `now` | `paths` (+ lazy `logs`) |
 | `batches.py` | Shared domain helpers (no FastAPI): file workdir, scene rows by file, derived batch status from file statuses (incl. `configured`), output meta from `final.mp4` + `scenes.json` (including computed YouTube chapters), per-track role/gain helpers (`VALID_ROLES`, defaults, legacy `full3`/`simple` fallback roles, gains fallback, Voice labels, `transcript_specs` for new and legacy transcript filenames) | `workdir`, `file_scenes`, `refresh_batch_status`, `read_output_meta`, `file_tracks`, `file_roles`, `file_gains`, `active_tracks`, `voice_tracks`, `voice_labels`, `transcript_specs` | `chapters`, `db`, `paths` |
@@ -97,7 +97,7 @@ flowchart BT
 | `dialogs.py` | Native file open dialog (pywebview window binding or tkinter fallback) | `set_window`, `pick_files` | none |
 | `notify.py` | Notification abstraction with `set_sender(fn)` callback (tray balloon / toast) + event templates from settings | `notify`, `set_sender`, `fmt_size` | `settings` |
 | `tray.py` | pystray tray icon + custom tkinter popup menu (accent/theme aware) with Open / Quit actions, `start`/`stop`/`notify` | `Tray` | `settings` |
-| `logs.py` | Global console log ring buffer + JSONL file `data/logs/console.log`, tees `stdout`/`stderr`, hooks `sys.excepthook`/`threading.excepthook`, `logging` handler; `tail(after, limit, errors)` | `install`, `log`, `tail`, `log_path` | `paths` |
+| `logs.py` | Global console log ring buffer + JSONL file `data/logs/console.log`, tees `stdout`/`stderr`, hooks `sys.excepthook`/`threading.excepthook`, `logging` handler, `faulthandler` native crash stack to `data/logs/crash.log`; `tail(after, limit, errors)` | `install`, `log`, `tail`, `log_path`, `crash_path` | `paths` |
 
 ### Frontend (`app/static/`)
 

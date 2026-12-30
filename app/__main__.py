@@ -17,6 +17,61 @@ DEFAULT_W, DEFAULT_H = 1020, 680
 _INSTANCE_MUTEX = None
 
 
+class _VS_FIXEDFILEINFO(ctypes.Structure):
+    _fields_ = [
+        ("dwSignature", wintypes.DWORD),
+        ("dwStrucVersion", wintypes.DWORD),
+        ("dwFileVersionMS", wintypes.DWORD),
+        ("dwFileVersionLS", wintypes.DWORD),
+        ("dwProductVersionMS", wintypes.DWORD),
+        ("dwProductVersionLS", wintypes.DWORD),
+        ("dwFileFlagsMask", wintypes.DWORD),
+        ("dwFileFlags", wintypes.DWORD),
+        ("dwFileOS", wintypes.DWORD),
+        ("dwFileType", wintypes.DWORD),
+        ("dwFileSubtype", wintypes.DWORD),
+        ("dwFileVersionDate", wintypes.DWORD),
+    ]
+
+
+def _file_version(path):
+    if os.name != "nt":
+        return ()
+    try:
+        version = ctypes.WinDLL("version", use_last_error=True)
+        version.GetFileVersionInfoSizeW.argtypes = [wintypes.LPCWSTR, ctypes.POINTER(wintypes.DWORD)]
+        version.GetFileVersionInfoSizeW.restype = wintypes.DWORD
+        version.GetFileVersionInfoW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, wintypes.LPVOID]
+        version.GetFileVersionInfoW.restype = wintypes.BOOL
+        version.VerQueryValueW.argtypes = [
+            wintypes.LPVOID,
+            wintypes.LPCWSTR,
+            ctypes.POINTER(wintypes.LPVOID),
+            ctypes.POINTER(wintypes.UINT),
+        ]
+        version.VerQueryValueW.restype = wintypes.BOOL
+        dummy = wintypes.DWORD()
+        size = version.GetFileVersionInfoSizeW(str(path), ctypes.byref(dummy))
+        if not size:
+            return ()
+        buf = ctypes.create_string_buffer(size)
+        if not version.GetFileVersionInfoW(str(path), 0, size, buf):
+            return ()
+        ptr = wintypes.LPVOID()
+        n = wintypes.UINT()
+        if not version.VerQueryValueW(buf, "\\", ctypes.byref(ptr), ctypes.byref(n)):
+            return ()
+        fi = ctypes.cast(ptr, ctypes.POINTER(_VS_FIXEDFILEINFO)).contents
+        return (
+            fi.dwFileVersionMS >> 16,
+            fi.dwFileVersionMS & 0xFFFF,
+            fi.dwFileVersionLS >> 16,
+            fi.dwFileVersionLS & 0xFFFF,
+        )
+    except Exception:
+        return ()
+
+
 def _setup_frozen_logging():
     if not paths.is_frozen():
         return
@@ -152,7 +207,7 @@ def _verify_build(out_path: str = "") -> int:
     import json
     from pathlib import Path
 
-    result = {"ok": False, "python": sys.version.split()[0], "frozen": paths.is_frozen(), "missing": [], "ffmpeg": "", "ffprobe": ""}
+    result = {"ok": False, "python": sys.version.split()[0], "frozen": paths.is_frozen(), "missing": [], "ffmpeg": "", "ffprobe": "", "runtime": {}}
     mods = ("webview", "pystray", "PIL", "faster_whisper", "ctranslate2", "numpy", "av", "onnxruntime",
             "fastapi", "uvicorn", "tokenizers", "huggingface_hub", "clr")
     for mod in mods:
@@ -160,6 +215,17 @@ def _verify_build(out_path: str = "") -> int:
             importlib.import_module(mod)
         except Exception as e:
             result["missing"].append(f"{mod}: {type(e).__name__}: {e}")
+    if paths.is_frozen():
+        base = Path(getattr(sys, "_MEIPASS", ""))
+        for name in ("msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll"):
+            p = base / name
+            ver = _file_version(p) if p.is_file() else ()
+            result["runtime"][name] = ".".join(str(x) for x in ver) if ver else "missing"
+        ver = tuple(int(x) for x in result["runtime"].get("msvcp140.dll", "").split(".")) if "." in result["runtime"].get("msvcp140.dll", "") else ()
+        if ver and ver < (14, 40):
+            result["missing"].append(f"bundled msvcp140.dll is outdated: {result['runtime']['msvcp140.dll']} (need >= 14.40, rebuild with current app.spec)")
+        elif not ver:
+            result["missing"].append("bundled msvcp140.dll not found")
     try:
         from . import media
 
