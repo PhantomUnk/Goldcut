@@ -21,6 +21,24 @@ for ff_name in ("ffmpeg.exe", "ffprobe.exe"):
         print(f"WARNING: {ff_path} not found; exe will rely on ffmpeg from PATH. Run scripts/get_ffmpeg.py first to bundle it.")
 
 binaries = []
+# PyInstaller resolves DLL dependencies through PATH first; other tools (e.g. JDK) can put an
+# old msvcp140.dll there, which then crashes ctranslate2 natively when Whisper loads on CUDA.
+# Pin the VC++ runtime to the current System32 copies so they override anything from PATH.
+sys32 = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32"
+for dll in (
+    "concrt140.dll",
+    "msvcp140.dll",
+    "msvcp140_1.dll",
+    "msvcp140_2.dll",
+    "msvcp140_atomic_wait.dll",
+    "msvcp140_codecvt_ids.dll",
+    "vcruntime140.dll",
+    "vcruntime140_1.dll",
+    "vcruntime140_threads.dll",
+):
+    dll_path = sys32 / dll
+    if dll_path.is_file():
+        binaries.append((str(dll_path), "."))
 hiddenimports = [
     "uvicorn.logging",
     "uvicorn.loops",
