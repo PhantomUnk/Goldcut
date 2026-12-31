@@ -146,7 +146,7 @@ def system_ui_lang() -> str:
 def default_app_settings() -> dict:
     env = _read_env_file()
     return {
-        "settings_version": 3,
+        "settings_version": 4,
         "theme": "gold",
         "layout": "console",
         "ui_language": system_ui_lang(),
@@ -203,6 +203,11 @@ def _migrate_settings(s: dict) -> dict:
             except (TypeError, ValueError):
                 mb[k] = DEFAULT_PRESETS["mbps"][k]
         s["settings_version"] = 3
+    if int(s.get("settings_version") or 1) < 4:
+        # v4: новая тема по умолчанию — тёмное золото вместо прежнего ember
+        if s.get("theme") == "ember":
+            s["theme"] = "gold"
+        s["settings_version"] = 4
     if s.get("prompt_system"):
         s["prompt_system"] = clean_custom_prompt(s["prompt_system"])
     s.pop("game", None)
@@ -261,6 +266,8 @@ def get_app_settings() -> dict:
         _deep_merge(s, stored)
         if "tutorial_done" not in stored:
             s["tutorial_done"] = True
+        if "settings_version" not in stored:
+            s["settings_version"] = 3
     return _migrate_settings(s)
 
 

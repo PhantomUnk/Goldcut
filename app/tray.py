@@ -6,7 +6,7 @@ from . import settings
 
 # (акцент, тёмная ли тема) для попап-меню в цвет текущей темы
 ACCENTS = {
-    "gold": ("#f8c14f", True),
+    "gold": ("#ffc24a", True),
     "gold-light": ("#9a6a0f", False),
     "ember": ("#e07a4f", True),
     "paper": ("#c2542b", False),

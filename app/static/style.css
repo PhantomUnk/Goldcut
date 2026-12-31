@@ -6,18 +6,18 @@
 
 :root,
 [data-theme="gold"] {
-  --bg: #12100c; --surface: #1a1712; --raised: #241f16; --raised-2: #2f281a;
-  --hair: rgba(244, 214, 140, 0.1); --hair-2: rgba(244, 214, 140, 0.2);
-  --text: #f5ecd8; --text-2: #bdb095; --muted: #92866f;
-  --accent: #f8c14f; --accent-soft: rgba(248, 193, 79, 0.16); --on-accent: #1a1204;
-  --btn-bg: #f8c14f; --btn-fg: #1a1204; --btn-bg-h: #ffd36b;
+  --bg: #12110e; --surface: #191814; --raised: #22201a; --raised-2: #2c2920;
+  --hair: rgba(235, 225, 200, 0.09); --hair-2: rgba(235, 225, 200, 0.18);
+  --text: #f2efe6; --text-2: #b8b1a0; --muted: #8b8476;
+  --accent: #ffc24a; --accent-soft: rgba(255, 194, 74, 0.15); --on-accent: #1c1403;
+  --btn-bg: #ffc24a; --btn-fg: #1c1403; --btn-bg-h: #ffd36b;
   --ok: #6cc08b; --ok-soft: rgba(108, 192, 139, 0.13);
   --warn: #e6b450; --warn-soft: rgba(230, 180, 80, 0.12);
   --danger: #e85c5c; --danger-soft: rgba(232, 92, 92, 0.12);
   --overlay: rgba(4, 3, 2, 0.68); --shadow-float: 0 16px 48px rgba(0, 0, 0, 0.5);
-  --score-hi: #f8c14f; --score-hi-bg: #f8c14f; --score-hi-fg: #1a1204;
-  --score-mid: #e2a23c; --score-low: #e36963;
-  --c-funny: #8fa2f4; --c-action: #e98a55; --c-chat: #7fb4e8; --c-story: #c39be8; --c-routine: #9a958c; --c-tech: #8fb3c7; --c-unclear: #92866f;
+  --score-hi: #ffc24a; --score-hi-bg: #ffc24a; --score-hi-fg: #1c1403;
+  --score-mid: #e0a03c; --score-low: #e26a63;
+  --c-funny: #8b9df7; --c-action: #e98a55; --c-chat: #68a8e8; --c-story: #c39be8; --c-routine: #8f8a82; --c-tech: #7fb0c6; --c-unclear: #8f8676;
   color-scheme: dark;
 }
 [data-theme="gold-light"] {
@@ -836,3 +836,18 @@ table.scenes td.c-title { line-height: 1.35; }
 .gains-group-rows { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 6px 18px; }
 .gain.is-ignore { opacity: 0.45; }
 .gain input[type="range"]:disabled { cursor: default; }
+
+/* gold themes: reference-style scene cards and badges */
+[data-theme="gold"] body { background: radial-gradient(ellipse 70% 42% at 50% 0%, rgba(255, 194, 74, 0.07), transparent 68%), var(--bg); }
+[data-theme="gold"] table.scenes, [data-theme="gold-light"] table.scenes { border-collapse: separate; border-spacing: 0 8px; }
+[data-theme="gold"] table.scenes th, [data-theme="gold-light"] table.scenes th { border-bottom: 0; text-transform: uppercase; letter-spacing: 0.06em; font-size: 10px; }
+[data-theme="gold"] table.scenes td, [data-theme="gold-light"] table.scenes td { border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); background: color-mix(in srgb, var(--raised) 55%, var(--surface)); }
+[data-theme="gold"] table.scenes td:first-child, [data-theme="gold-light"] table.scenes td:first-child { border-left: 1px solid var(--hair); border-radius: 10px 0 0 10px; }
+[data-theme="gold"] table.scenes td:last-child, [data-theme="gold-light"] table.scenes td:last-child { border-right: 1px solid var(--hair); border-radius: 0 10px 10px 0; }
+[data-theme="gold"] table.scenes tr.scene-row.kept td, [data-theme="gold-light"] table.scenes tr.scene-row.kept td { background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 18%, var(--raised)), color-mix(in srgb, var(--accent) 5%, var(--raised))); border-color: color-mix(in srgb, var(--accent) 48%, transparent); }
+[data-theme="gold"] table.scenes tr.scene-row.kept td:first-child, [data-theme="gold-light"] table.scenes tr.scene-row.kept td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
+[data-theme="gold"] table.scenes tr.scene-row:hover td, [data-theme="gold-light"] table.scenes tr.scene-row:hover td { background: var(--raised); }
+[data-theme="gold"] table.scenes tr.scene-row.kept:hover td, [data-theme="gold-light"] table.scenes tr.scene-row.kept:hover td { background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 20%, var(--raised)), color-mix(in srgb, var(--accent) 7%, var(--raised))); }
+[data-theme="gold"] .score-badge, [data-theme="gold-light"] .score-badge { border-radius: 999px; padding: 2px 8px; border: 1px solid color-mix(in srgb, var(--sc) 38%, transparent); }
+[data-theme="gold"] .score-badge.sc-hi, [data-theme="gold-light"] .score-badge.sc-hi { border-color: color-mix(in srgb, var(--accent) 75%, transparent); box-shadow: 0 0 12px color-mix(in srgb, var(--accent) 28%, transparent); }
+[data-theme="gold"] .type-badge, [data-theme="gold-light"] .type-badge { text-transform: uppercase; letter-spacing: 0.05em; font-weight: 700; font-size: 10px; padding: 2px 7px; border-radius: 6px; border: 1px solid color-mix(in srgb, var(--tc, var(--muted)) 22%, transparent); }
