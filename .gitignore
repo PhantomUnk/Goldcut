@@ -41,9 +41,13 @@ legacy/
 *.mp3
 *.flac
 
+# Promo videos shown in README
+!promo/*.mp4
+
 # Local agent / editor / OS files
 .qoder/
 .idea/
 .vscode/
 Thumbs.db
 Desktop.ini
+temp/

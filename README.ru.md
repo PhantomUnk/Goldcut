@@ -27,6 +27,13 @@ Goldcut — бесплатная программа для Windows, котора
 
 Всё работает в одном обычном окне на вашем компьютере. Никакие Python, FFmpeg, браузеры и другие программы ставить не нужно. Установщик поставит все сам.
 
+### Промо-ролик
+
+| English | Русский |
+|---|---|
+| [![Goldcut промо-ролик (English)](promo/goldcut_promo_16x9_en.gif)](promo/goldcut_promo_16x9_en.mp4) | [![Goldcut промо-ролик (Русский)](promo/goldcut_promo_16x9_ru.gif)](promo/goldcut_promo_16x9_ru.mp4) |
+| 40 секунд, нажмите для полного видео со звуком | 40 секунд, нажмите для полного видео со звуком |
+
 ### Как установить (по шагам)
 
 Нужна Windows 10 или Windows 11 (64-бит).
@@ -156,6 +163,7 @@ Goldcut/
 ├── app.spec              # Конфиг PyInstaller (env APP_NAME, строгий collect_all)
 ├── build.bat             # Самодостаточная сборка приложения + проверка --verify-build
 ├── build_installer.bat   # Сборка приложения (опционально) + компиляция release/GoldcutSetup.exe
+├── promo/                # промо-ролики 40 с (EN/RU) + GIF-превью для README
 ├── requirements.txt / requirements-dev.txt / .env.example
 ├── run.py / start.bat
 ```

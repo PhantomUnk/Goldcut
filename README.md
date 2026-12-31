@@ -27,6 +27,13 @@ What the program does by itself:
 
 Everything runs in one ordinary window on your computer. You do not need to install Python, FFmpeg, browsers or any other programs. The installer sets everything up itself.
 
+### Watch the promo
+
+| English | Русский |
+|---|---|
+| [![Goldcut promo video (English)](promo/goldcut_promo_16x9_en.gif)](promo/goldcut_promo_16x9_en.mp4) | [![Goldcut promo video (Russian)](promo/goldcut_promo_16x9_ru.gif)](promo/goldcut_promo_16x9_ru.mp4) |
+| 40 seconds, click for the full video with sound | 40 seconds, click for the full video with sound |
+
 ### How to install (step by step)
 
 You need Windows 10 or Windows 11 (64-bit).
@@ -156,6 +163,7 @@ Goldcut/
 ├── app.spec              # PyInstaller config (APP_NAME env, strict collect_all)
 ├── build.bat             # Self-bootstrapping app build + --verify-build gate
 ├── build_installer.bat   # Builds app (optional) + compiles release/GoldcutSetup.exe
+├── promo/                # 40 s promo videos (EN/RU) + GIF previews used in README
 ├── requirements.txt / requirements-dev.txt / .env.example
 ├── run.py / start.bat
 ```
