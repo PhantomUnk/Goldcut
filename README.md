@@ -91,7 +91,7 @@ To let the program rate scenes and write titles by itself, you need an AI servic
 - **No internet?** Transcription, cutting and assembly work offline (after the model is downloaded once). Only AI scene rating needs the internet.
 - **Without an NVIDIA card** everything still works — transcription simply runs on the CPU, slower.
 - **Is my recording safe?** Yes. Goldcut never changes, moves or copies your sources into itself, and a recording can only be deleted by personally pressing "Delete sources to Recycle Bin". Speech is transcribed locally on your computer; only short text excerpts of scenes go to the chosen AI service for rating.
-- **Language and look.** At the top there is a theme switcher: 10 themes (dark and light), 3 layouts (Console / Stack / Filmstrip), Russian and English UI, adjustable interface scale.
+- **Language and look.** At the top there is a theme switcher: 12 themes (dark and light, dark gold by default), 3 layouts (Console / Stack / Filmstrip), Russian and English UI, adjustable interface scale.
 
 ---
 
@@ -108,7 +108,7 @@ Goldcut is a single-process Windows desktop app without a frontend bundler:
 - **Pipeline:** ffprobe → 16 kHz mono WAV extraction → faster-whisper (CUDA/CPU) → 15–150 s scenes snapped to phrase boundaries and quiet spots → audio features (laughter, voice overlap, speech/game envelopes, optional motion) → LLM rating with prompt v6 (`PROMPT_VERSION = 6`) and verbatim hook quote matching → optional second-pass `rerank` → diversity-aware autoselect under manual/auto runtime target → cached NVENC/x264 clip render → final assembly with 2-pass `loudnorm`.
 - **Editor:** non-destructive layer on top of the current `final.mp4` timeline (parts, "Draft" skips disabled parts on the fly, rebuild cuts from cached clips/sources and atomically swaps `final.mp4`, keeping `final.prev.mp4`).
 - **Cleanup:** source videos are sent to the Windows Recycle Bin via `SHFileOperationW` with `FOF_ALLOWUNDO` only after explicit confirmation.
-- **Frontend:** one classic `app.js` (no npm, bundler or CDN), plain CSS with 10 themes via `[data-theme]`, hash routing (`#/`, `#/batch/<id>`, `#/editor/<id?>`, `#/settings`, `#/dev`), 444-key `I18N` ru/en dictionary, polling every 1.2 s while jobs run.
+- **Frontend:** one classic `app.js` (no npm, bundler or CDN), plain CSS with 12 themes via `[data-theme]`, hash routing (`#/`, `#/batch/<id>`, `#/editor/<id?>`, `#/settings`, `#/dev`), 444-key `I18N` ru/en dictionary, polling every 1.2 s while jobs run.
 
 Top-level internal imports form a strict **acyclic DAG** (checked by `scripts/check_project.py`): `worker` and `rating` never import `server`; `rating` never imports `pipeline`; shared low-level domain helpers live in `app/batches.py`. Full file map and Mermaid diagrams: [ARCHITECTURE.md](ARCHITECTURE.md).
 
@@ -243,7 +243,7 @@ Testing rules for contributors and AI agents:
 ### Coding conventions
 
 - **Layers:** `worker.py` / `rating.py` never import `server.py`; `rating.py` never imports `pipeline.py`; put shared domain helpers in `app/batches.py` (or lower: `db.py`, `paths.py`, `settings.py`). The DAG is enforced by `scripts/check_project.py`.
-- **UI:** every new visible string goes into **both** locales `I18N.ru` and `I18N.en` with identical placeholders; no long dash `—` (use `·`, `-` or `:`); escape all dynamic text with `esc()`; style via CSS variables (`--surface`, `--accent`, …) so all 10 themes work; give new buttons `data-tip` tooltips.
+- **UI:** every new visible string goes into **both** locales `I18N.ru` and `I18N.en` with identical placeholders; no long dash `—` (use `·`, `-` or `:`); escape all dynamic text with `esc()`; style via CSS variables (`--surface`, `--accent`, …) so all 12 themes work; give new buttons `data-tip` tooltips.
 - **ffmpeg/subprocess:** argument lists only (`shell=False`), always `creationflags=CREATE_NO_WINDOW` (`media._flags()`), temp files under `paths.TMP_DIR` removed in `finally`.
 - **Safety:** source videos are never modified, moved or copied; deletion only through `cleanup.recycle_files` (Windows Recycle Bin) after explicit UI confirmation. Secrets only in `.env`; never log or return raw keys.
 - **Docs sync:** changing routes, DB schema/columns, module responsibilities or settings keys requires updating `ARCHITECTURE.md` / `docs/*` in the same change.

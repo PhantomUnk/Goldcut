@@ -78,6 +78,8 @@ const MARK_SVG = '<svg viewBox="0 0 16 16" width="16" height="16"><rect x="1" y=
 // ---------- themes & layouts ----------
 
 const THEMES = [
+  { id: 'gold', ru: 'Gold · тёмное золото', en: 'Gold · dark gold', bg: '#0b0a08', accent: '#f2b63c', dark: true },
+  { id: 'gold-light', ru: 'Gold Light · светлое золото', en: 'Gold Light · light gold', bg: '#fbf6e9', accent: '#9a6a0f', dark: false },
   { id: 'ember', ru: 'Ember · тёплый тёмный', en: 'Ember · warm dark', bg: '#161513', accent: '#e07a4f', dark: true },
   { id: 'paper', ru: 'Paper · тёплый светлый', en: 'Paper · warm light', bg: '#f7f4ee', accent: '#c2542b', dark: false },
   { id: 'midnight', ru: 'Midnight · ночной синий', en: 'Midnight · night blue', bg: '#0b0d14', accent: '#6ea8fe', dark: true },
@@ -1097,7 +1099,7 @@ async function boot() {
   try {
     APP = await api('GET', '/api/settings');
   } catch (e) {
-    APP = { theme: 'ember', layout: 'console', ui_language: 'ru', ui_scale: 1, preset_mbps: { quality: 28, balance: 20, size: 13 }, render_speed: 3.2, quality_presets: {} };
+    APP = { theme: 'gold', layout: 'console', ui_language: 'ru', ui_scale: 1, preset_mbps: { quality: 28, balance: 20, size: 13 }, render_speed: 3.2, quality_presets: {} };
   }
   LANG = APP.ui_language === 'en' ? 'en' : 'ru';
   applyTheme(APP.theme);

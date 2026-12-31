@@ -6,6 +6,8 @@ from . import settings
 
 # (акцент, тёмная ли тема) для попап-меню в цвет текущей темы
 ACCENTS = {
+    "gold": ("#f2b63c", True),
+    "gold-light": ("#9a6a0f", False),
     "ember": ("#e07a4f", True),
     "paper": ("#c2542b", False),
     "midnight": ("#6ea8fe", True),
@@ -94,7 +96,7 @@ class Tray:
         try:
             s = settings.get_app_settings()
             lang = "en" if s.get("ui_language") == "en" else "ru"
-            accent, dark = ACCENTS.get(s.get("theme") or "ember", ACCENTS["ember"])
+            accent, dark = ACCENTS.get(s.get("theme") or "gold", ACCENTS["gold"])
             if dark:
                 bg, border, fg, hover, sep, danger = "#1c1a18", "#3d362f", "#efe9de", "#282420", "#2e2b27", "#e06c60"
             else:

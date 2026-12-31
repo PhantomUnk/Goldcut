@@ -2,9 +2,35 @@
    Quiet, exact, editorial. Warm graphite / paper ramp, one ember accent.
    Signature detail: duration bars on scene rows (trimmed segments on an edit tape). */
 
-/* ---------- themes (10) ---------- */
+/* ---------- themes (12) ---------- */
 
 :root,
+[data-theme="gold"] {
+  --bg: #0b0a08; --surface: #13110d; --raised: #1c1811; --raised-2: #272116;
+  --hair: rgba(244, 214, 140, 0.09); --hair-2: rgba(244, 214, 140, 0.18);
+  --text: #f4ead5; --text-2: #b8aa8d; --muted: #8c806a;
+  --accent: #f2b63c; --accent-soft: rgba(242, 182, 60, 0.15); --on-accent: #1a1204;
+  --btn-bg: #f2b63c; --btn-fg: #1a1204; --btn-bg-h: #ffc95a;
+  --ok: #6cc08b; --ok-soft: rgba(108, 192, 139, 0.13);
+  --warn: #e6b450; --warn-soft: rgba(230, 180, 80, 0.12);
+  --danger: #e85c5c; --danger-soft: rgba(232, 92, 92, 0.12);
+  --overlay: rgba(4, 3, 2, 0.68); --shadow-float: 0 16px 48px rgba(0, 0, 0, 0.5);
+  --c-funny: #f4c15e; --c-action: #e98a55; --c-chat: #86b8e6; --c-story: #c9a2e8; --c-routine: #aaa08a; --c-tech: #8db7c9; --c-unclear: #8c806a;
+  color-scheme: dark;
+}
+[data-theme="gold-light"] {
+  --bg: #fbf6e9; --surface: #fffdf6; --raised: #f5ecd5; --raised-2: #ecdfc0;
+  --hair: rgba(74, 55, 16, 0.1); --hair-2: rgba(74, 55, 16, 0.19);
+  --text: #2a2110; --text-2: #66573a; --muted: #8a7955;
+  --accent: #9a6a0f; --accent-soft: rgba(154, 106, 15, 0.12); --on-accent: #fffaf0;
+  --btn-bg: #8a5e0b; --btn-fg: #fffaf0; --btn-bg-h: #9a6a0f;
+  --ok: #2e7d4f; --ok-soft: rgba(46, 125, 79, 0.1);
+  --warn: #94620a; --warn-soft: rgba(148, 98, 10, 0.12);
+  --danger: #c53030; --danger-soft: rgba(197, 48, 48, 0.09);
+  --overlay: rgba(42, 33, 16, 0.42); --shadow-float: 0 16px 48px rgba(42, 33, 16, 0.18);
+  --c-funny: #9a670a; --c-action: #b8551f; --c-chat: #2f6fae; --c-story: #7a4fa0; --c-routine: #6b6048; --c-tech: #3d6a80; --c-unclear: #8a7955;
+  color-scheme: light;
+}
 [data-theme="ember"] {
   --bg: #161513; --surface: #1c1a18; --raised: #262421; --raised-2: #2e2b27;
   --hair: rgba(239, 233, 222, 0.08); --hair-2: rgba(239, 233, 222, 0.16);
@@ -258,7 +284,7 @@ input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-o
 .seg button { height: 26px; padding: 0 12px; border: 0; background: transparent; border-radius: 6px; color: var(--text-2); font-family: inherit; font-size: 12.5px; cursor: pointer; transition: background 0.12s, color 0.12s; }
 .seg button:hover { color: var(--text); }
 .seg button.active { background: var(--surface); color: var(--text); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12); }
-[data-theme="ember"] .seg button.active, [data-theme="midnight"] .seg button.active, [data-theme="nord"] .seg button.active, [data-theme="moss"] .seg button.active, [data-theme="plum"] .seg button.active { background: var(--raised-2); }
+[data-theme="gold"] .seg button.active, [data-theme="ember"] .seg button.active, [data-theme="midnight"] .seg button.active, [data-theme="nord"] .seg button.active, [data-theme="moss"] .seg button.active, [data-theme="plum"] .seg button.active { background: var(--raised-2); }
 
 /* custom dropdown (button + floating menu) */
 .dd-btn { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; height: 32px; padding: 0 8px 0 10px; border-radius: 8px; border: 1px solid var(--hair); background: var(--raised); color: var(--text); font-family: inherit; font-size: 13.5px; cursor: pointer; transition: border-color 0.12s, background 0.12s; text-align: left; }

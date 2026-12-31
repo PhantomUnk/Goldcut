@@ -64,7 +64,7 @@ LLM_PROVIDERS = {
     "openrouter": {"label": "OpenRouter", "base_url": "https://openrouter.ai/api/v1", "key_env": "OPENROUTER_API_KEY", "api": "openai"},
     "custom": {"label": "Свой (OpenAI-совместимый)", "base_url": "", "key_env": "CUSTOM_API_KEY", "api": "openai", "key_required": False},
 }
-THEMES = ("ember", "paper", "midnight", "daylight", "nord", "frost", "moss", "sage", "plum", "blush")
+THEMES = ("gold", "gold-light", "ember", "paper", "midnight", "daylight", "nord", "frost", "moss", "sage", "plum", "blush")
 LAYOUTS = ("stack", "console", "film")
 
 
@@ -147,7 +147,7 @@ def default_app_settings() -> dict:
     env = _read_env_file()
     return {
         "settings_version": 3,
-        "theme": "ember",
+        "theme": "gold",
         "layout": "console",
         "ui_language": system_ui_lang(),
         "ui_scale": 1.0,
@@ -222,7 +222,7 @@ def _migrate_settings(s: dict) -> dict:
     elif s.get("theme") == "light":
         s["theme"] = "paper"
     if s.get("theme") not in THEMES:
-        s["theme"] = "ember"
+        s["theme"] = "gold"
     if s.get("layout") not in LAYOUTS:
         s["layout"] = "stack"
     if s.get("llm_provider") not in LLM_PROVIDERS:

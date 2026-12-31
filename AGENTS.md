@@ -22,7 +22,7 @@ Goldcut is a native Windows desktop app (pywebview/WebView2 frameless window, Fa
 
 ## Frontend rules (`app/static/`)
 - Strings in **both** `I18N.ru` and `I18N.en` with matching `{placeholders}`. **Never use em dash `—` in UI strings** (use `·`, `-` or `:`). Escape dynamic text with `esc()` before putting it in `innerHTML`.
-- No CDN links, external fonts or scripts. Use CSS variables (`--surface`, `--accent`, etc.) so all 10 themes work; check both a dark theme and light theme (`paper`) for contrast. Give new buttons `data-tip` tooltips with `tip.*` strings in both locales.
+- No CDN links, external fonts or scripts. Use CSS variables (`--surface`, `--accent`, etc.) so all 12 themes work; check both a dark theme and light theme (`paper` or `gold-light`) for contrast. Give new buttons `data-tip` tooltips with `tip.*` strings in both locales.
 - `style.css` has CRLF line endings and appended overrides at the bottom — single-line edits or appended rules are safest. Follow existing `edPushUndo()` before / `edAfterChange()` after pattern for every editor mutation.
 - Do not edit `legacy/` if a local copy exists (it is not part of the public repo).
 
