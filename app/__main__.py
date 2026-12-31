@@ -304,7 +304,7 @@ def main():
     width = max(MIN_W, int(win.get("w") or DEFAULT_W))
     height = max(MIN_H, int(win.get("h") or DEFAULT_H))
     theme = s.get("theme")
-    bg = "#fbf6e9" if theme == "gold-light" else ("#f7f4ee" if theme in ("paper", "daylight", "frost", "sage", "blush") else "#0b0a08")
+    bg = "#fbf6e9" if theme == "gold-light" else ("#f7f4ee" if theme in ("paper", "daylight", "frost", "sage", "blush") else "#12100c")
 
     api = JsApi()
     window = webview.create_window(

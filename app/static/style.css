@@ -6,16 +6,18 @@
 
 :root,
 [data-theme="gold"] {
-  --bg: #0b0a08; --surface: #13110d; --raised: #1c1811; --raised-2: #272116;
-  --hair: rgba(244, 214, 140, 0.09); --hair-2: rgba(244, 214, 140, 0.18);
-  --text: #f4ead5; --text-2: #b8aa8d; --muted: #8c806a;
-  --accent: #f2b63c; --accent-soft: rgba(242, 182, 60, 0.15); --on-accent: #1a1204;
-  --btn-bg: #f2b63c; --btn-fg: #1a1204; --btn-bg-h: #ffc95a;
+  --bg: #12100c; --surface: #1a1712; --raised: #241f16; --raised-2: #2f281a;
+  --hair: rgba(244, 214, 140, 0.1); --hair-2: rgba(244, 214, 140, 0.2);
+  --text: #f5ecd8; --text-2: #bdb095; --muted: #92866f;
+  --accent: #f8c14f; --accent-soft: rgba(248, 193, 79, 0.16); --on-accent: #1a1204;
+  --btn-bg: #f8c14f; --btn-fg: #1a1204; --btn-bg-h: #ffd36b;
   --ok: #6cc08b; --ok-soft: rgba(108, 192, 139, 0.13);
   --warn: #e6b450; --warn-soft: rgba(230, 180, 80, 0.12);
   --danger: #e85c5c; --danger-soft: rgba(232, 92, 92, 0.12);
   --overlay: rgba(4, 3, 2, 0.68); --shadow-float: 0 16px 48px rgba(0, 0, 0, 0.5);
-  --c-funny: #f4c15e; --c-action: #e98a55; --c-chat: #86b8e6; --c-story: #c9a2e8; --c-routine: #aaa08a; --c-tech: #8db7c9; --c-unclear: #8c806a;
+  --score-hi: #f8c14f; --score-hi-bg: #f8c14f; --score-hi-fg: #1a1204;
+  --score-mid: #e2a23c; --score-low: #e36963;
+  --c-funny: #8fa2f4; --c-action: #e98a55; --c-chat: #7fb4e8; --c-story: #c39be8; --c-routine: #9a958c; --c-tech: #8fb3c7; --c-unclear: #92866f;
   color-scheme: dark;
 }
 [data-theme="gold-light"] {
@@ -28,7 +30,9 @@
   --warn: #94620a; --warn-soft: rgba(148, 98, 10, 0.12);
   --danger: #c53030; --danger-soft: rgba(197, 48, 48, 0.09);
   --overlay: rgba(42, 33, 16, 0.42); --shadow-float: 0 16px 48px rgba(42, 33, 16, 0.18);
-  --c-funny: #9a670a; --c-action: #b8551f; --c-chat: #2f6fae; --c-story: #7a4fa0; --c-routine: #6b6048; --c-tech: #3d6a80; --c-unclear: #8a7955;
+  --score-hi: #9a6a0f; --score-hi-bg: #9a6a0f; --score-hi-fg: #fffaf0;
+  --score-mid: #a86212; --score-low: #b83c3c;
+  --c-funny: #4f63b8; --c-action: #b8551f; --c-chat: #2f6fae; --c-story: #7a4fa0; --c-routine: #6f6a5e; --c-tech: #3d6a80; --c-unclear: #8a7955;
   color-scheme: light;
 }
 [data-theme="ember"] {
@@ -447,10 +451,11 @@ tr.kept .dur-bar { background: rgba(0, 0, 0, 0.12); }
 tr.kept .dur-bar i { background: var(--accent); opacity: 1; }
 table.scenes th.c-score, table.scenes td.c-score { width: 52px; text-align: right; padding-right: 14px; }
 table.scenes td.c-score .score-badge { display: inline-block; min-width: 28px; text-align: center; padding: 1px 6px; border-radius: 6px; font: 600 12px "Cascadia Mono", Consolas, monospace; font-variant-numeric: tabular-nums; }
-.score-badge.sc-hi { --sc: var(--ok); }
-.score-badge.sc-mid { --sc: var(--warn); }
-.score-badge.sc-low { --sc: var(--muted); }
+.score-badge.sc-hi { --sc: var(--score-hi, var(--ok)); }
+.score-badge.sc-mid { --sc: var(--score-mid, var(--warn)); }
+.score-badge.sc-low { --sc: var(--score-low, var(--muted)); }
 .score-badge.sc-hi, .score-badge.sc-mid, .score-badge.sc-low { color: var(--sc); background: color-mix(in srgb, var(--sc) 15%, transparent); }
+.score-badge.sc-hi { color: var(--score-hi-fg, var(--sc)); background: var(--score-hi-bg, color-mix(in srgb, var(--sc) 15%, transparent)); }
 .score-badge.sc-none { color: var(--muted); background: transparent; font-weight: 400; }
 table.scenes td.c-type { width: 84px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .type-badge { display: inline-block; padding: 1px 7px; border-radius: 5px; font-size: 11px; white-space: nowrap; color: var(--tc, var(--muted)); background: color-mix(in srgb, var(--tc, var(--muted)) 13%, transparent); }
