@@ -29,10 +29,12 @@ Goldcut — бесплатная программа для Windows, котора
 
 ### Промо-ролик
 
-| English | Русский |
-|---|---|
-| [![Goldcut промо-ролик (English)](promo/goldcut_promo_16x9_en.gif)](promo/goldcut_promo_16x9_en.mp4) | [![Goldcut промо-ролик (Русский)](promo/goldcut_promo_16x9_ru.gif)](promo/goldcut_promo_16x9_ru.mp4) |
-| 40 секунд, нажмите для полного видео со звуком | 40 секунд, нажмите для полного видео со звуком |
+<p align="center">
+  <a href="promo/goldcut_promo_16x9_ru.mp4">
+    <img src="promo/goldcut_promo_16x9_ru.gif" alt="Промо-ролик Goldcut" width="640">
+  </a>
+</p>
+<p align="center"><sub>Нажмите для полного видео со звуком</sub></p>
 
 ### Как установить (по шагам)
 

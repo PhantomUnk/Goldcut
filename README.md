@@ -29,10 +29,12 @@ Everything runs in one ordinary window on your computer. You do not need to inst
 
 ### Watch the promo
 
-| English | Русский |
-|---|---|
-| [![Goldcut promo video (English)](promo/goldcut_promo_16x9_en.gif)](promo/goldcut_promo_16x9_en.mp4) | [![Goldcut promo video (Russian)](promo/goldcut_promo_16x9_ru.gif)](promo/goldcut_promo_16x9_ru.mp4) |
-| 40 seconds, click for the full video with sound | 40 seconds, click for the full video with sound |
+<p align="center">
+  <a href="promo/goldcut_promo_16x9_en.mp4">
+    <img src="promo/goldcut_promo_16x9_en.gif" alt="Goldcut promo video" width="640">
+  </a>
+</p>
+<p align="center"><sub>Click for the full video with sound</sub></p>
 
 ### How to install (step by step)
 
