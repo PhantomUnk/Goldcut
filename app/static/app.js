@@ -239,6 +239,7 @@ const I18N = {
     'tip.fileDrag': 'Перетащите, чтобы изменить порядок файлов. Порядок файлов определяет порядок сцен в итоге.',
     'tip.filesReverse': 'Развернуть весь список: первый файл станет последним, последний - первым.',
     'tip.openFolder': 'Открыть папку с готовым final.mp4 в проводнике.',
+    'tip.scrollBottom': 'Прокрутить страницу вниз.',
     'tip.uploaded': 'Отметить итог как опубликованный: видео получит статус «Опубликовано».',
     'tip.cleanup': 'После публикации исходники можно переместить в корзину Windows, чтобы освободить место.',
     'tip.copyChapters': 'Скопировать главы с таймкодами для описания YouTube: первая начинается с 0:00, каждая не короче 10 секунд.',
@@ -432,6 +433,7 @@ const I18N = {
     'tip.fileDrag': 'Drag to reorder files. File order determines the scene order in the result.',
     'tip.filesReverse': 'Reverse the whole list: the first file becomes last, and the last becomes first.',
     'tip.openFolder': 'Open the folder with the finished final.mp4 in Explorer.',
+    'tip.scrollBottom': 'Scroll the page to the bottom.',
     'tip.uploaded': 'Mark the result as published: the video gets the Published status.',
     'tip.cleanup': 'After publishing, sources can be moved to the Windows Recycle Bin to free space.',
     'tip.copyChapters': 'Copy chapters with timecodes for the YouTube description: the first starts at 0:00, each lasts at least 10 seconds.',
@@ -959,6 +961,11 @@ function renderChrome() {
   const maxed = document.body.classList.contains('maximized');
   $('#btn-max').innerHTML = ic(maxed ? 'restore' : 'square'); $('#btn-max').title = maxed ? t('tb.restore') : t('tb.max');
   $('#btn-close').innerHTML = ic('x'); $('#btn-close').title = t('tb.close');
+  const scrollBtn = $('#scroll-bottom');
+  if (scrollBtn) {
+    scrollBtn.innerHTML = ic('chevronDown');
+    scrollBtn.dataset.tip = t('tip.scrollBottom');
+  }
   $('#drop-text').textContent = t('drop.title');
   $('#drop-icon').innerHTML = ic('upload');
   $('#brand-mark').innerHTML = MARK_SVG;
@@ -1074,6 +1081,7 @@ async function refreshRoute() {
   if (fabWrap) { fabWrap.classList.add('hidden'); fabWrap.classList.remove('open'); }
   route = parseHash();
   highlightNav();
+  updateScrollBottom();
   if (route.name === 'videos') await renderBatches();
   else if (route.name === 'batch') await openBatch(route.id);
   else if (route.name === 'editor') await renderEditor(route.id);
@@ -1093,11 +1101,29 @@ function setupFab() {
   wrap.addEventListener('focusout', () => wrap.classList.remove('open'));
 }
 
+function updateScrollBottom() {
+  const btn = $('#scroll-bottom');
+  if (!btn) return;
+  const main = $('#app');
+  const show = route.name === 'batch' && main && main.scrollHeight - main.scrollTop - main.clientHeight > 24;
+  btn.classList.toggle('hidden', !show);
+}
+
+function setupScrollBottom() {
+  const btn = $('#scroll-bottom');
+  const main = $('#app');
+  if (!btn || !main) return;
+  btn.onclick = () => main.scrollTo({ top: main.scrollHeight, behavior: 'smooth' });
+  main.addEventListener('scroll', updateScrollBottom, { passive: true });
+  window.addEventListener('resize', updateScrollBottom);
+}
+
 async function boot() {
   renderChrome();
   setupTitlebar();
   setupDnd();
   setupFab();
+  setupScrollBottom();
   try {
     APP = await api('GET', '/api/settings');
   } catch (e) {
@@ -1738,6 +1764,7 @@ function applyBatchState(data, force) {
   let evSig = JSON.stringify(data.events);
   if (LANG === 'en') evSig += 'en';
   if (force || evSig !== bsSigs.events) { bsSigs.events = evSig; renderEvents(data); }
+  updateScrollBottom();
 }
 
 // files

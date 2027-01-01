@@ -512,6 +512,10 @@ table.scenes td.c-title { line-height: 1.35; }
 .fab-pop .bar.big { height: 5px; margin: 5px 0 7px; max-width: none; }
 .fab-pop-reason { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--hair); color: var(--warn); font-size: 11.5px; line-height: 1.35; }
 .fab-cancel { margin-top: 8px; width: 100%; }
+.scroll-bottom { position: fixed; right: 18px; bottom: 26px; z-index: 40; width: 38px; height: 38px; border-radius: 50%; border: 1px solid var(--hair-2); background: var(--surface); color: var(--text-2); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; box-shadow: var(--shadow-float); transition: background 0.12s, color 0.12s, transform 0.08s; }
+.scroll-bottom:hover { background: var(--raised); color: var(--text); }
+.scroll-bottom:active { transform: scale(0.96); }
+.scroll-bottom svg { width: 18px; height: 18px; }
 
 .scene-tip { position: fixed; z-index: 320; max-width: 420px; background: var(--surface); border: 1px solid var(--hair-2); border-radius: 10px; box-shadow: var(--shadow-float); padding: 10px 12px; pointer-events: none; animation: riseIn 0.14s cubic-bezier(0.22, 1, 0.36, 1) both; }
 .scene-tip .st-title { font-size: 13px; font-weight: 600; margin-bottom: 3px; color: var(--text); }
