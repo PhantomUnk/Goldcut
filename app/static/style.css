@@ -837,17 +837,5 @@ table.scenes td.c-title { line-height: 1.35; }
 .gain.is-ignore { opacity: 0.45; }
 .gain input[type="range"]:disabled { cursor: default; }
 
-/* gold themes: reference-style scene cards and badges */
+/* gold theme: soft top glow */
 [data-theme="gold"] body { background: radial-gradient(ellipse 70% 42% at 50% 0%, rgba(255, 194, 74, 0.07), transparent 68%), var(--bg); }
-[data-theme="gold"] table.scenes, [data-theme="gold-light"] table.scenes { border-collapse: separate; border-spacing: 0 8px; }
-[data-theme="gold"] table.scenes th, [data-theme="gold-light"] table.scenes th { border-bottom: 0; text-transform: uppercase; letter-spacing: 0.06em; font-size: 10px; }
-[data-theme="gold"] table.scenes td, [data-theme="gold-light"] table.scenes td { border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); background: color-mix(in srgb, var(--raised) 55%, var(--surface)); }
-[data-theme="gold"] table.scenes td:first-child, [data-theme="gold-light"] table.scenes td:first-child { border-left: 1px solid var(--hair); border-radius: 10px 0 0 10px; }
-[data-theme="gold"] table.scenes td:last-child, [data-theme="gold-light"] table.scenes td:last-child { border-right: 1px solid var(--hair); border-radius: 0 10px 10px 0; }
-[data-theme="gold"] table.scenes tr.scene-row.kept td, [data-theme="gold-light"] table.scenes tr.scene-row.kept td { background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 18%, var(--raised)), color-mix(in srgb, var(--accent) 5%, var(--raised))); border-color: color-mix(in srgb, var(--accent) 48%, transparent); }
-[data-theme="gold"] table.scenes tr.scene-row.kept td:first-child, [data-theme="gold-light"] table.scenes tr.scene-row.kept td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
-[data-theme="gold"] table.scenes tr.scene-row:hover td, [data-theme="gold-light"] table.scenes tr.scene-row:hover td { background: var(--raised); }
-[data-theme="gold"] table.scenes tr.scene-row.kept:hover td, [data-theme="gold-light"] table.scenes tr.scene-row.kept:hover td { background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 20%, var(--raised)), color-mix(in srgb, var(--accent) 7%, var(--raised))); }
-[data-theme="gold"] .score-badge, [data-theme="gold-light"] .score-badge { border-radius: 999px; padding: 2px 8px; border: 1px solid color-mix(in srgb, var(--sc) 38%, transparent); }
-[data-theme="gold"] .score-badge.sc-hi, [data-theme="gold-light"] .score-badge.sc-hi { border-color: color-mix(in srgb, var(--accent) 75%, transparent); box-shadow: 0 0 12px color-mix(in srgb, var(--accent) 28%, transparent); }
-[data-theme="gold"] .type-badge, [data-theme="gold-light"] .type-badge { text-transform: uppercase; letter-spacing: 0.05em; font-weight: 700; font-size: 10px; padding: 2px 7px; border-radius: 6px; border: 1px solid color-mix(in srgb, var(--tc, var(--muted)) 22%, transparent); }
