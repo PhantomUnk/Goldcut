@@ -1699,6 +1699,48 @@ function updateSummary(d) {
   }
 }
 
+function renderBanners(data) {
+  const el = $('#b-banners');
+  if (!el) return;
+  const b = data.batch;
+  const err = b.error && b.status !== 'rendering' ? String(b.error) : '';
+  let kind = '';
+  if (b.status !== 'rendering' && b.stage === 'select') kind = 'select';
+  else if (b.status === 'analyzing') kind = 'analyzing';
+  const sig = JSON.stringify([err, kind]);
+  if (bsSigs.banners !== sig) {
+    bsSigs.banners = sig;
+    let html = '';
+    if (err) html += `<div class="note err">${ic('alert')}<span>${esc(err)}</span></div>`;
+    if (kind) html += `<div class="note info sel-busy">${ic('rotateCw')}<div class="flex1"><div class="sel-busy-row"><span data-banner-stage></span><b data-banner-pct></b></div><div class="bar big"><div class="fill" data-banner-fill></div></div></div><button class="btn ghost sm" data-cancel-analysis data-tip="${esc(t('tip.cancelAnalysis'))}">${t('act.cancelAnalysis')}</button></div>`;
+    el.innerHTML = html;
+    const cancel = $('[data-cancel-analysis]', el);
+    if (cancel) cancel.onclick = cancelBatchWork;
+  }
+  if (!kind) return;
+  let stageTxt = '';
+  let pct = 0;
+  if (kind === 'select') {
+    pct = Math.max(0, Math.min(100, Math.round(b.progress || 0)));
+    stageTxt = t('stage.select') + (LANG === 'ru' && b.stage_detail ? ' · ' + b.stage_detail : '');
+  } else {
+    const active = (data.files || []).filter((f) => f.status === 'analyzing' || f.status === 'pending');
+    const cur = active.find((f) => f.status === 'analyzing') || active[0];
+    pct = active.length
+      ? Math.round(active.reduce((a, f) => a + (f.status === 'analyzing' ? (f.progress || 0) : 0), 0) / active.length)
+      : 0;
+    const raw = cur && cur.stage ? (t('stage.' + cur.stage) === 'stage.' + cur.stage ? cur.stage : t('stage.' + cur.stage)) : t('stage.probe');
+    stageTxt = raw + (LANG === 'ru' && cur && cur.stage_detail ? ' · ' + cur.stage_detail : '');
+  }
+  const stageEl = $('[data-banner-stage]', el);
+  if (stageEl && stageEl.textContent !== stageTxt) stageEl.textContent = stageTxt;
+  const pctEl = $('[data-banner-pct]', el);
+  const pctTxt = pct + '%';
+  if (pctEl && pctEl.textContent !== pctTxt) pctEl.textContent = pctTxt;
+  const fill = $('[data-banner-fill]', el);
+  if (fill) fill.style.transform = `scaleX(${pct / 100})`;
+}
+
 function applyBatchState(data, force) {
   const prev = bs;
   if (!force && prev && prev.batch && data.batch && prev.batch.id === data.batch.id) {
@@ -1715,25 +1757,7 @@ function applyBatchState(data, force) {
   const stEl = $('#b-status');
   if (stEl) stEl.innerHTML = `<span class="status ${color}"><span class="dot"></span>${t('status.' + b.status)}</span>`;
 
-  const banners = [];
-  if (b.error && b.status !== 'rendering') banners.push(`<div class="note err">${ic('alert')}<span>${esc(b.error)}</span></div>`);
-  if (b.status !== 'rendering' && b.stage === 'select') {
-    const pct = Math.max(0, Math.min(100, Math.round(b.progress || 0)));
-    banners.push(`<div class="note info sel-busy">${ic('rotateCw')}<div class="flex1"><div class="sel-busy-row"><span>${esc(t('stage.select'))}${LANG === 'ru' && b.stage_detail ? ' · ' + esc(b.stage_detail) : ''}</span><b>${pct}%</b></div><div class="bar big"><div class="fill" style="transform:scaleX(${pct / 100})"></div></div></div><button class="btn ghost sm" data-cancel-analysis data-tip="${esc(t('tip.cancelAnalysis'))}">${t('act.cancelAnalysis')}</button></div>`);
-  } else if (b.status === 'analyzing') {
-    const active = data.files.filter((f) => f.status === 'analyzing' || f.status === 'pending');
-    const cur = active.find((f) => f.status === 'analyzing') || active[0];
-    const pct = active.length
-      ? Math.round(active.reduce((a, f) => a + (f.status === 'analyzing' ? (f.progress || 0) : 0), 0) / active.length)
-      : 0;
-    const stageTxt = cur && cur.stage ? (t('stage.' + cur.stage) === 'stage.' + cur.stage ? cur.stage : t('stage.' + cur.stage)) : t('stage.probe');
-    banners.push(`<div class="note info sel-busy">${ic('rotateCw')}<div class="flex1"><div class="sel-busy-row"><span>${esc(stageTxt)}${LANG === 'ru' && cur && cur.stage_detail ? ' · ' + esc(cur.stage_detail) : ''}</span><b>${pct}%</b></div><div class="bar big"><div class="fill" style="transform:scaleX(${pct / 100})"></div></div></div><button class="btn ghost sm" data-cancel-analysis data-tip="${esc(t('tip.cancelAnalysis'))}">${t('act.cancelAnalysis')}</button></div>`);
-  }
-  const bannersEl = $('#b-banners');
-  if (bannersEl) {
-    bannersEl.innerHTML = banners.join('');
-    $$('[data-cancel-analysis]', bannersEl).forEach((btn) => { btn.onclick = cancelBatchWork; });
-  }
+  renderBanners(data);
 
   updateSummary(data);
 
