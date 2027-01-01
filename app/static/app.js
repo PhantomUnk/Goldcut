@@ -1118,7 +1118,19 @@ function setupScrollBottom() {
   const btn = $('#scroll-bottom');
   const main = $('#app');
   if (!btn || !main) return;
-  btn.onclick = () => main.scrollTo({ top: main.scrollHeight, behavior: 'smooth' });
+  btn.onclick = () => {
+    const start = main.scrollTop;
+    const dist = main.scrollHeight - main.clientHeight - start;
+    if (dist <= 0) return;
+    const dur = 240;
+    const t0 = performance.now();
+    const step = (now) => {
+      const p = Math.min(1, (now - t0) / dur);
+      main.scrollTop = start + dist * (1 - Math.pow(1 - p, 3));
+      if (p < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  };
   main.addEventListener('scroll', updateScrollBottom, { passive: true });
   window.addEventListener('resize', updateScrollBottom);
 }
