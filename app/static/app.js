@@ -954,13 +954,13 @@ function renderChrome() {
   highlightNav();
   const meta = themeMeta(document.documentElement.dataset.theme);
   $('#btn-theme').innerHTML = ic(meta.dark ? 'sun' : 'moon');
-  $('#btn-theme').title = t('tb.theme');
+  $('#btn-theme').dataset.tip = t('tb.theme');
   $('#btn-lang').textContent = LANG.toUpperCase();
-  $('#btn-lang').title = t('tb.lang');
-  $('#btn-min').innerHTML = ic('minus'); $('#btn-min').title = t('tb.min');
+  $('#btn-lang').dataset.tip = t('tb.lang');
+  $('#btn-min').innerHTML = ic('minus'); $('#btn-min').dataset.tip = t('tb.min');
   const maxed = document.body.classList.contains('maximized');
-  $('#btn-max').innerHTML = ic(maxed ? 'restore' : 'square'); $('#btn-max').title = maxed ? t('tb.restore') : t('tb.max');
-  $('#btn-close').innerHTML = ic('x'); $('#btn-close').title = t('tb.close');
+  $('#btn-max').innerHTML = ic(maxed ? 'restore' : 'square'); $('#btn-max').dataset.tip = maxed ? t('tb.restore') : t('tb.max');
+  $('#btn-close').innerHTML = ic('x'); $('#btn-close').dataset.tip = t('tb.close');
   const scrollBtn = $('#scroll-bottom');
   if (scrollBtn) {
     scrollBtn.innerHTML = ic('chevronDown');
@@ -1165,7 +1165,7 @@ async function renderBatches() {
       </div>
       <div class="b-right">
         <span class="status ${color}"><span class="dot"></span>${t('status.' + b.status)}</span>
-        <button class="icon-btn danger" data-del="${b.id}" title="${t('videos.remove')}">${ic('trash')}</button>
+        <button class="icon-btn danger" data-del="${b.id}" data-tip="${esc(t('videos.remove'))}">${ic('trash')}</button>
         <span class="chev">${ic('chevronRight')}</span>
       </div>
     </div>`;
@@ -1572,7 +1572,7 @@ function renderPresets() {
   box.innerHTML = PRESETS.map((k) => {
     const est = estimatePreset(k, bs);
     const sub = est ? t('set.est', { size: est.size, time: est.time }) : t('set.await');
-    return `<button type="button" class="preset ${k === cur ? 'active' : ''}" data-preset="${k}" title="${esc(sub)}">
+    return `<button type="button" class="preset ${k === cur ? 'active' : ''}" data-preset="${k}" data-tip="${esc(sub)}">
       <div class="p-name">${t('set.p.' + k)}</div>
       <div class="p-sub">${esc(sub)}</div>
     </button>`;
@@ -1900,7 +1900,7 @@ function renderFiles(d) {
           <span class="status ${color}"><span class="dot"></span>${t('fstatus.' + f.status)}</span>
           ${moveBtns}
           ${f.status === 'ready' ? `<button class="icon-btn" data-reanalyze="${f.id}" data-tip="${esc(t('tip.reanalyze'))}" data-tip-head="${esc(t('files.reanalyze'))}">${ic('rotateCw')}</button>` : ''}
-          ${removable ? `<button class="icon-btn" data-rm="${f.id}" title="${t('files.rm')}">${ic('x')}</button>` : ''}
+          ${removable ? `<button class="icon-btn" data-rm="${f.id}" data-tip="${esc(t('files.rm'))}">${ic('x')}</button>` : ''}
         </div>
         <div class="file-meta">${esc(meta.join(' · '))}</div>
         ${trackRows}
@@ -2180,7 +2180,7 @@ function renderResult(d) {
   html += `<div class="res-row">
     <span class="res-icon">${ic('film', 17)}</span>
     <div class="res-main">
-      <div class="res-path" title="${esc(o.video)}">${esc(o.video)}</div>
+      <div class="res-path" data-tip="${esc(o.video)}">${esc(o.video)}</div>
       <div class="res-meta">${[fmtDur(o.duration), fmtSize(o.size), fmtTime(o.mtime)].filter(Boolean).join(' · ')}</div>
     </div>
   </div>`;
@@ -2397,7 +2397,7 @@ async function renderSettings() {
         <label class="field"><span class="field-label" data-tip="${esc(t('tip.key'))}">${t('ds.key')}</span>
           <input id="s-key" type="password" autocomplete="off" placeholder="${keySet ? t('ds.keySet') : (keyRequired ? t('ds.keyEmpty') : t('ds.keyOptional'))}"></label>
         <div class="field"><span class="field-label" data-tip="${esc(t('tip.model'))}">${t('ds.model')}</span>
-          <div style="display:flex;gap:6px;align-items:center"><div id="s-model-box" class="flex1"></div><button class="icon-btn" id="s-refresh" title="${t('ds.refresh')}">${ic('rotateCw', 15)}</button></div>
+          <div style="display:flex;gap:6px;align-items:center"><div id="s-model-box" class="flex1"></div><button class="icon-btn" id="s-refresh" data-tip="${esc(t('ds.refresh'))}">${ic('rotateCw', 15)}</button></div>
           <span class="inline-status" id="s-models-status"></span>
         </div>
       </div>
@@ -3028,7 +3028,7 @@ function edSyncPlayBtn() {
   if (!btn) return;
   const playing = v && !v.paused && !v.ended;
   btn.innerHTML = ic(playing ? 'pause' : 'play', 15);
-  btn.title = playing ? t('ed.pause') : t('ed.play');
+  btn.dataset.tip = playing ? t('ed.pause') : t('ed.play');
 }
 
 function edSyncModeUI() {
@@ -3757,8 +3757,8 @@ function edRenderMarksPopList() {
     <span class="ed-mdot" style="background:${m.color}"></span>
     <span class="mono sm">${fmtDur(m.t)}</span>
     <span class="ed-mlabel" data-mgo="${esc(m.id)}">${esc(m.label || t('ed.markDefault', { n: 1 }))}</span>
-    <button type="button" class="icon-btn ed-medit" data-medit="${esc(m.id)}" title="${esc(t('ed.markLabel'))}">${ic('wrench', 12)}</button>
-    <button type="button" class="icon-btn ed-mdel" data-mdel="${esc(m.id)}" title="${esc(t('ed.markDelete'))}">${ic('x', 12)}</button>
+    <button type="button" class="icon-btn ed-medit" data-medit="${esc(m.id)}" data-tip="${esc(t('ed.markLabel'))}">${ic('wrench', 12)}</button>
+    <button type="button" class="icon-btn ed-mdel" data-mdel="${esc(m.id)}" data-tip="${esc(t('ed.markDelete'))}">${ic('x', 12)}</button>
   </div>`).join('');
 }
 
@@ -3898,7 +3898,6 @@ function edSyncFullscreenUI() {
   if (btn) {
     btn.innerHTML = ic(on ? 'compress' : 'expand');
     const label = t(on ? 'tip.edExitFullscreen' : 'tip.edFullscreen');
-    btn.title = label;
     btn.dataset.tip = label;
     btn.classList.toggle('active', on);
   }
@@ -4192,16 +4191,16 @@ async function renderEditor(batchId) {
         <div class="ed-player-col">
           <div class="ed-video-wrap"><video id="ed-video" playsinline preload="metadata"></video><div class="ed-video-loading hidden" id="ed-video-loading" role="status" aria-live="polite"><span class="ed-loading-spinner"></span><span id="ed-video-loading-text"></span></div><div class="ed-speed-hud hidden" id="ed-speed-hud"></div></div>
           <div class="ed-controls">
-            <button class="icon-btn" id="ed-prev" title="${esc(t('ed.prev'))}">${ic('skipBack')}</button>
-            <button class="btn primary sm ed-play" id="ed-play" title="${esc(t('ed.play'))}">${ic('play', 15)}</button>
-            <button class="icon-btn" id="ed-next" title="${esc(t('ed.next'))}">${ic('skipFwd')}</button>
+            <button class="icon-btn" id="ed-prev" data-tip="${esc(t('ed.prev'))}">${ic('skipBack')}</button>
+            <button class="btn primary sm ed-play" id="ed-play" data-tip="${esc(t('ed.play'))}">${ic('play', 15)}</button>
+            <button class="icon-btn" id="ed-next" data-tip="${esc(t('ed.next'))}">${ic('skipFwd')}</button>
             <div class="ed-speed-group" data-tip="${esc(t('ed.speedReset'))}">
-              <button type="button" class="ed-sp-step" id="ed-slower" title="${esc(t('ed.speedSlower'))}">J</button>
-              <button type="button" class="ed-sp-val" id="ed-speed" title="${esc(t('ed.speedReset'))}">1x</button>
-              <button type="button" class="ed-sp-step" id="ed-faster" title="${esc(t('ed.speedFaster'))}">L</button>
+              <button type="button" class="ed-sp-step" id="ed-slower" data-tip="${esc(t('ed.speedSlower'))}">J</button>
+              <button type="button" class="ed-sp-val" id="ed-speed" data-tip="${esc(t('ed.speedReset'))}">1x</button>
+              <button type="button" class="ed-sp-step" id="ed-faster" data-tip="${esc(t('ed.speedFaster'))}">L</button>
             </div>
             <span class="ed-time mono" id="ed-time">0:00 / 0:00</span>
-            <button class="icon-btn" id="ed-fullscreen" title="${esc(t('tip.edFullscreen'))}" data-tip="${esc(t('tip.edFullscreen'))}">${ic('expand')}</button>
+            <button class="icon-btn" id="ed-fullscreen" data-tip="${esc(t('tip.edFullscreen'))}">${ic('expand')}</button>
             <span class="flex1"></span>
             <div class="seg" id="ed-mode" data-tip="${esc(t('tip.edMode'))}"><button type="button" data-mode="final">${t('ed.modeFinal')}</button><button type="button" data-mode="draft">${t('ed.modeDraft')}</button></div>
           </div>
@@ -4213,9 +4212,9 @@ async function renderEditor(batchId) {
           <button class="icon-btn" id="ed-undo" data-tip="${esc(t('ed.undo'))}">${ic('undo')}</button>
           <button class="icon-btn" id="ed-redo" data-tip="${esc(t('ed.redo'))}">${ic('redo')}</button>
           <span class="ed-bar-sep"></span>
-          <button class="icon-btn" id="ed-zout" title="${esc(t('ed.zoomOut'))}">${ic('zoomOut')}</button>
-          <button class="icon-btn" id="ed-zin" title="${esc(t('ed.zoomIn'))}">${ic('zoomIn')}</button>
-          <button class="btn ghost sm" id="ed-fit" title="${esc(t('ed.fit'))}">${t('ed.fit')}</button>
+          <button class="icon-btn" id="ed-zout" data-tip="${esc(t('ed.zoomOut'))}">${ic('zoomOut')}</button>
+          <button class="icon-btn" id="ed-zin" data-tip="${esc(t('ed.zoomIn'))}">${ic('zoomIn')}</button>
+          <button class="btn ghost sm" id="ed-fit" data-tip="${esc(t('ed.fit'))}">${t('ed.fit')}</button>
           <button class="btn ghost sm" id="ed-cut" data-tip="${esc(t('tip.edCut'))}">${ic('scissors', 13)}${t('ed.cutBtn')}</button>
           <button class="btn ghost sm" id="ed-toggle-part" data-tip="${esc(t('ed.togglePart'))}">${ic('eyeOff', 13)}${t('ed.togglePart')}</button>
           <button class="btn ghost sm" id="ed-mark" data-tip="${esc(t('tip.edMark'))}">${ic('flag', 13)}${t('ed.markBtn')}</button>
