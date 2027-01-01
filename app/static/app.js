@@ -128,7 +128,7 @@ const I18N = {
     'set.gains': 'Громкость дорожек', 'set.mic': 'Микрофон', 'set.discord': 'Дискорд', 'set.game': 'Игра', 'set.t1': 'Дорожка 1', 'set.t2': 'Дорожка 2', 'set.t3': 'Дорожка 3', 'set.db': 'дБ',
     'set.advanced': 'Дополнительно', 'set.fade': 'Фейд на стыках, с', 'set.pauseSplit': 'Пауза-разделитель, с', 'set.maxScene': 'Макс. сцена, с', 'set.minScene': 'Мин. сцена, с', 'set.padBefore': 'Запас до речи, с', 'set.padAfter': 'Запас после речи, с',
     'set.advHint': 'Смена параметров пересчитает сцены из кэша. Оценки сохранятся, ручные галочки сбросятся.',
-    'sc.title': 'Сцены', 'sc.wait': 'Сцены появятся после анализа', 'sc.auto': 'Авто-отбор', 'sc.keepAll': 'Оставить всё', 'sc.clear': 'Снять всё', 'sc.rate': 'Оценить сцены', 'sc.rerate': 'Оценить заново',
+    'sc.title': 'Сцены', 'sc.wait': 'Сцены появятся после анализа', 'sc.auto': 'Авто-отбор', 'sc.keepAll': 'Оставить всё', 'sc.clear': 'Снять всё', 'sc.rate': 'Оценить сцены', 'sc.rerate': 'Оценить заново', 'sc.rateUnscored': 'Оценить неоценённые',
     'sc.noKey': 'Ключ нейросети не задан: оценки недоступны', 'sc.noKeyHint': 'Укажите ключ в настройках и нажмите «Оценить сцены»',
     'sc.count': 'сцен: {n}', 'sc.selected': 'Выбрано', 'sc.of': 'из', 'sc.clips': 'клипов: {n}',
     'col.time': 'Время', 'col.dur': 'Длит.', 'col.score': 'Оценка', 'col.type': 'Тип', 'col.what': 'Что происходит',
@@ -230,6 +230,7 @@ const I18N = {
     'tip.scAll': 'Отметить все сцены как выбранные.',
     'tip.scNone': 'Снять все галочки со сцен.',
     'tip.scRate': 'Попросить нейросеть заново оценить сцены файла.',
+    'tip.scRateUnscored': 'Оценить только сцены без оценки. Уже оценённые сцены не изменятся.',
     'tip.reanalyze': 'Пересчитать анализ: границы сцен, признаки и оценки по новым настройкам, без повторного распознавания речи.',
     'tip.cancelAnalysis': 'Остановить анализ, распознавание речи или оценку сцен. Запустить снова можно кнопкой «Повторить».',
     'tip.cancelRender': 'Остановить сборку итога. Уже готовый final.mp4 не изменится.',
@@ -320,7 +321,7 @@ const I18N = {
     'set.gains': 'Track levels', 'set.mic': 'Microphone', 'set.discord': 'Discord', 'set.game': 'Game', 'set.t1': 'Track 1', 'set.t2': 'Track 2', 'set.t3': 'Track 3', 'set.db': 'dB',
     'set.advanced': 'Advanced', 'set.fade': 'Edge fade, s', 'set.pauseSplit': 'Scene split pause, s', 'set.maxScene': 'Max scene, s', 'set.minScene': 'Min scene, s', 'set.padBefore': 'Pad before speech, s', 'set.padAfter': 'Pad after speech, s',
     'set.advHint': 'Changing these rebuilds scenes from cache. Ratings are kept, manual picks reset.',
-    'sc.title': 'Scenes', 'sc.wait': 'Scenes appear after analysis', 'sc.auto': 'Auto-select', 'sc.keepAll': 'Keep all', 'sc.clear': 'Clear all', 'sc.rate': 'Rate scenes', 'sc.rerate': 'Re-rate',
+    'sc.title': 'Scenes', 'sc.wait': 'Scenes appear after analysis', 'sc.auto': 'Auto-select', 'sc.keepAll': 'Keep all', 'sc.clear': 'Clear all', 'sc.rate': 'Rate scenes', 'sc.rerate': 'Re-rate', 'sc.rateUnscored': 'Rate unscored',
     'sc.noKey': 'Model API key is not set: ratings unavailable', 'sc.noKeyHint': 'Set the key in Settings, then click “Rate scenes”',
     'sc.count': 'scenes: {n}', 'sc.selected': 'Selected', 'sc.of': 'of', 'sc.clips': 'clips: {n}',
     'col.time': 'Time', 'col.dur': 'Length', 'col.score': 'Score', 'col.type': 'Type', 'col.what': 'Scene',
@@ -422,6 +423,7 @@ const I18N = {
     'tip.scAll': 'Check all scenes.',
     'tip.scNone': 'Uncheck all scenes.',
     'tip.scRate': 'Ask the model to rate the file scenes again.',
+    'tip.scRateUnscored': 'Rate only scenes without a score. Existing ratings stay unchanged.',
     'tip.reanalyze': 'Re-run analysis: scene boundaries, features and scores with current settings, without transcribing again.',
     'tip.cancelAnalysis': 'Stop analysis, speech recognition or scene rating. Restart later with Retry.',
     'tip.cancelRender': 'Stop assembling the result. The existing final.mp4 stays intact.',
@@ -1948,6 +1950,7 @@ function renderScenes(d) {
   let html = `<div class="scenes-bar">
     <div class="group">
       <button class="btn sm" data-act="autoselect" data-tip="${esc(t('tip.scAuto'))}" ${busy ? 'disabled' : ''}>${t('sc.auto')}</button>
+      <button class="btn ghost sm" data-act="rate-unscored" data-tip="${esc(t('tip.scRateUnscored'))}">${ic('check', 14)}${t('sc.rateUnscored')}</button>
       <button class="btn ghost sm" data-act="all-on" data-tip="${esc(t('tip.scAll'))}" ${busy ? 'disabled' : ''}>${t('sc.keepAll')}</button>
       <button class="btn ghost sm" data-act="all-off" data-tip="${esc(t('tip.scNone'))}" ${busy ? 'disabled' : ''}>${t('sc.clear')}</button>
     </div>
@@ -2027,6 +2030,14 @@ async function sceneAction(act) {
     if (act === 'autoselect') st = await api('POST', `/api/batches/${route.id}/autoselect`);
     else if (act === 'all-on') st = await api('POST', `/api/batches/${route.id}/all`, { keep: true });
     else if (act === 'all-off') st = await api('POST', `/api/batches/${route.id}/all`, { keep: false });
+    else if (act === 'rate-unscored') {
+      const rows = (bs && bs.scenes) || [];
+      if (!rows.some((s) => s.score == null)) return;
+      st = await api('POST', `/api/batches/${route.id}/rate`, { unscored: true });
+      applyBatchState(st, false);
+      toast(t('toast.rating'));
+      return;
+    }
     if (st) applyBatchState(st, false);
   } catch (e) { toast(e.message, 'error'); }
 }

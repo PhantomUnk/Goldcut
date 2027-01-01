@@ -368,7 +368,7 @@ def _request_batch(creds, sys_prompt, cfg, scs, texts, keys, ids, cache, cancel_
     return parse_response(ask(creds, messages, cfg, cancel_event=cancel_event))
 
 
-def rate_file(file_id: int, force: bool = False, progress_cb=None, cancel_event=None):
+def rate_file(file_id: int, force: bool = False, progress_cb=None, cancel_event=None, only_unscored: bool = False):
     """Оценивает сцены файла. Возвращает текст ошибки или None."""
     media.check_cancel(cancel_event)
     dbf = db.query_one("SELECT * FROM files WHERE id=?", (file_id,))
@@ -380,6 +380,8 @@ def rate_file(file_id: int, force: bool = False, progress_cb=None, cancel_event=
     if not creds["base_url"]:
         return "Не указан адрес API (base URL) в настройках."
     scs = batches.file_scenes(file_id)
+    if only_unscored:
+        scs = [sc for sc in scs if sc.get("score") is None]
     if not scs:
         return None
     cfg = get_rating_cfg()

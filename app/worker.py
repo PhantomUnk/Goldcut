@@ -217,7 +217,13 @@ class Worker:
                     self._drain()
                     ev = payload.get("cancel_event")
                     if kind == "rate":
-                        self.rate_job(payload["batch_id"], payload.get("file_id"), payload.get("force", False), ev)
+                        self.rate_job(
+                            payload["batch_id"],
+                            payload.get("file_id"),
+                            payload.get("force", False),
+                            ev,
+                            only_unscored=payload.get("only_unscored", False),
+                        )
                     elif kind == "select":
                         self.select_job(
                             payload["batch_id"],
@@ -589,7 +595,7 @@ class Worker:
 
     # ---------- повторная оценка ----------
 
-    def rate_job(self, batch_id: int, file_id=None, force: bool = False, cancel_event=None):
+    def rate_job(self, batch_id: int, file_id=None, force: bool = False, cancel_event=None, only_unscored: bool = False):
         cancel = self._token(cancel_event)
         b = db.query_one("SELECT * FROM batches WHERE id=?", (batch_id,))
         if not b or b["status"] == "archived":
@@ -632,12 +638,15 @@ class Worker:
                         )
 
                 media.check_cancel(fcancel)
-                err = rating.rate_file(fid, force=force, progress_cb=cb, cancel_event=fcancel)
+                err = rating.rate_file(
+                    fid, force=force, progress_cb=cb, cancel_event=fcancel, only_unscored=only_unscored
+                )
                 media.check_cancel(fcancel)
                 if err:
                     db.execute("UPDATE files SET rating_error=? WHERE id=? AND status='analyzing'", (err, fid))
-                pipeline.apply_autoselect(batch_id, cancel_event=fcancel)
-                media.check_cancel(fcancel)
+                if not only_unscored:
+                    pipeline.apply_autoselect(batch_id, cancel_event=fcancel)
+                    media.check_cancel(fcancel)
                 db.execute(
                     "UPDATE files SET status='ready', stage='', stage_detail='', progress=100 "
                     "WHERE id=? AND status='analyzing'",
@@ -645,7 +654,10 @@ class Worker:
                 )
                 if db.query_one("SELECT id FROM files WHERE id=? AND status='ready'", (fid,)):
                     if db.query_one("SELECT id FROM batches WHERE id=?", (batch_id,)):
-                        db.log_event(batch_id, f"Сцены оценены заново: {f['name']}")
+                        db.log_event(
+                            batch_id,
+                            f"Сцены оценены: {f['name']}" if only_unscored else f"Сцены оценены заново: {f['name']}",
+                        )
                     notify.notify("rating_done", name=f["name"])
             except media.Cancelled:
                 db.execute(
@@ -677,7 +689,7 @@ class Worker:
             if not db.query_one("SELECT id FROM batches WHERE id=?", (batch_id,)):
                 return
             files = db.query("SELECT status FROM files WHERE batch_id=?", (batch_id,))
-            if files and not any(f["status"] in ("pending", "analyzing") for f in files):
+            if not only_unscored and files and not any(f["status"] in ("pending", "analyzing") for f in files):
                 self._maybe_rerank(batch_id, cancel)
         except Exception:
             traceback.print_exc()

@@ -778,20 +778,33 @@ def _batch_rate(batch_id: int, payload: dict):
     llm = settings.llm_config()
     if not llm["key"]:
         raise HTTPException(400, f"Ключ {llm['label']} не задан · укажите его в настройках")
+    unscored = bool(payload.get("unscored", False))
     file_id = payload.get("file_id")
-    file_id = int(file_id) if file_id else None
-    force = bool(payload.get("force", False))
+    file_id = int(file_id) if file_id and not unscored else None
+    force = bool(payload.get("force", False)) and not unscored
     ready = db.query("SELECT * FROM files WHERE batch_id=? AND status='ready'", (batch_id,))
-    targets = [f for f in ready if file_id is None or f["id"] == file_id]
-    if not targets:
-        raise HTTPException(400, "Нет готовых файлов для оценки")
+    if unscored:
+        identified = {
+            r["file_id"]
+            for r in db.query(
+                "SELECT DISTINCT file_id FROM scenes WHERE score IS NULL AND file_id IN (SELECT id FROM files WHERE batch_id=? AND status='ready')",
+                (batch_id,),
+            )
+        }
+        targets = [f for f in ready if f["id"] in identified]
+        if not targets:
+            return build_batch_state(batch_id)
+    else:
+        targets = [f for f in ready if file_id is None or f["id"] == file_id]
+        if not targets:
+            raise HTTPException(400, "Нет готовых файлов для оценки")
     for f in targets:
         db.execute(
             "UPDATE files SET status='analyzing', stage='rate', stage_detail='Оценка сцен', progress=0, rating_error=NULL WHERE id=?",
             (f["id"],),
         )
     refresh_batch_status(batch_id)
-    worker.enqueue("rate", batch_id=batch_id, file_id=file_id, force=force)
+    worker.enqueue("rate", batch_id=batch_id, file_id=file_id, force=force, only_unscored=unscored)
     return build_batch_state(batch_id)
 
 
