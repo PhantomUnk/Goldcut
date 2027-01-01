@@ -32,6 +32,15 @@ def _cursor_pos():
         return 200, 200
 
 
+def _draw_menu_icon(canvas, kind: str, color: str):
+    if kind == "quit":
+        canvas.create_line(3, 3, 11, 11, fill=color, width=1.6, capstyle="round")
+        canvas.create_line(11, 3, 3, 11, fill=color, width=1.6, capstyle="round")
+        return
+    canvas.create_rectangle(2, 3, 12, 12, outline=color, width=1.4)
+    canvas.create_line(2, 6, 12, 6, fill=color, width=1.4)
+
+
 class Tray:
     """Иконка в трее: левый клик / «Открыть» — показать окно, «Выйти» — завершить; правое меню своё, в цветах темы."""
 
@@ -129,32 +138,32 @@ class Tray:
                 except Exception:
                     pass
 
-            def add_row(text, cb, color, icon_color, first=False):
+            def add_row(text, cb, color, icon_color, icon_kind, first=False):
                 row = tk.Frame(inner, bg=bg, height=ROW, cursor="hand2")
                 row.pack(fill="x", padx=PAD, pady=(PAD if first else 0, 0))
                 row.pack_propagate(False)
-                dot = tk.Canvas(row, width=12, height=12, bg=bg, highlightthickness=0, bd=0)
-                dot.create_oval(1, 1, 10, 10, fill=icon_color, outline="")
-                dot.pack(side="left", padx=(8, 9))
+                icon = tk.Canvas(row, width=14, height=14, bg=bg, highlightthickness=0, bd=0)
+                _draw_menu_icon(icon, icon_kind, icon_color)
+                icon.pack(side="left", padx=(7, 8))
                 lbl = tk.Label(row, text=text, bg=bg, fg=color, font=("Segoe UI", 10), anchor="w")
                 lbl.pack(side="left", fill="both", expand=True)
 
                 def paint(c):
-                    for w in (row, lbl, dot):
+                    for w in (row, lbl, icon):
                         w.configure(bg=c)
 
                 def on_click(_):
                     destroy()
                     cb()
 
-                for w in (row, lbl, dot):
+                for w in (row, lbl, icon):
                     w.bind("<Enter>", lambda _e: paint(hover))
                     w.bind("<Leave>", lambda _e: paint(bg))
                     w.bind("<Button-1>", on_click)
 
-            add_row("Открыть" if lang == "ru" else "Open", self.on_open, fg, accent, first=True)
+            add_row("Открыть" if lang == "ru" else "Open", self.on_open, fg, accent, "open", first=True)
             tk.Frame(inner, bg=sep, height=1).pack(fill="x", padx=PAD + 4, pady=(4, 0))
-            add_row("Выйти" if lang == "ru" else "Quit", self.on_quit, danger, danger)
+            add_row("Выйти" if lang == "ru" else "Quit", self.on_quit, danger, danger, "quit")
             root.deiconify()
             root.bind("<Escape>", lambda _e: destroy())
             root.after(120, lambda: (root.focus_force(), root.bind("<FocusOut>", lambda _e: root.after(60, destroy))))
