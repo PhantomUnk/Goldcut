@@ -37,7 +37,7 @@ Loaded by pywebview WebView2 from `http://127.0.0.1:<port>/`. `index.html` sets 
 
 ### Core state fields (`const ED = {...}`)
 - Identity/state: `batchId`, `state` (raw response of `GET .../editor`), `clips` (array of clip objects), `total` (timeline length in seconds — max of sum of clip durations and `output.duration`), `mode` (`'final'` or `'draft'`), `pps` (pixels per second zoom).
-- Playback: `playhead` (seconds on current `final.mp4` time axis — **the timeline coordinate system is the OLD `final.mp4`**, not compressed post-delete time), `playing`, `speed` (default 1, `ED_SPEEDS = [0.25, 0.5, 0.75, 1, 2, 2.5, 3, 4]`), `curCi` (clip index under playhead, `-2` forces first highlight).
+- Playback: `playhead` (seconds on current `final.mp4` time axis — **the timeline coordinate system is the OLD `final.mp4`**, not compressed post-delete time), `playing`, `speed` (default 1, `ED_SPEEDS = [0.25, 0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4]`), `curCi` (clip index under playhead, `-2` forces first highlight).
 - Selection: `selected = {ci, pi}` or `null`. `edUpdatePlayhead` recomputes `selected` via `edPartAtTime(playhead)` on scrub/seek/playback, which is why `Delete` always hits the piece under the playhead.
 - Edits: `clips[i].parts = [{a, b, on}]` (relative to `c.final_start`; initially single part `{a:0, b:duration, on:true}`); `added` (Set of excluded scene ids); `disabled` (sorted flat array `[absStart, absEnd]` recomputed by `edRecompute()`).
 - History: `undoStack` and `redoStack` (arrays, max 100 snapshots via `edPushUndo()`). Snapshot shape: `{parts: {uid: [[a,b,on], ...]}, added: [...], selected}`. `uid` = `c.clip_key || "i:" + i` (`c.uid` in model) — stable across clips array order.
