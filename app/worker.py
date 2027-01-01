@@ -13,6 +13,33 @@ from . import batches, db, editor, features as feat_mod, media, notify, paths, p
 from .batches import refresh_batch_status
 
 
+def _apply_editor_final(out_dir, final, tmp_final, save_prev):
+    prev_final = out_dir / "final.prev.mp4"
+    if not save_prev:
+        editor.replace_retry(tmp_final, final)
+        try:
+            prev_final.unlink(missing_ok=True)
+        except OSError:
+            pass
+        return
+    had_prev = False
+    if final.exists():
+        try:
+            editor.replace_retry(final, prev_final)
+            had_prev = True
+        except Exception:
+            pass
+    try:
+        editor.replace_retry(tmp_final, final)
+    except Exception:
+        if had_prev and not final.exists():
+            try:
+                os.replace(prev_final, final)
+            except Exception:
+                pass
+        raise
+
+
 class Worker:
     def __init__(self):
         self.q = queue.Queue()
@@ -1447,24 +1474,8 @@ class Worker:
             if not db.query_one("SELECT id FROM batches WHERE id=?", (batch_id,)):
                 raise media.Cancelled()
 
-            prev_final = out_dir / "final.prev.mp4"
-            had_prev = False
-            if final.exists():
-                try:
-                    editor.replace_retry(final, prev_final)
-                    had_prev = True
-                except Exception:
-                    pass
-            try:
-                editor.replace_retry(tmp_final, final)
-                tmp_final = None
-            except Exception:
-                if had_prev and not final.exists():
-                    try:
-                        os.replace(prev_final, final)
-                    except Exception:
-                        pass
-                raise
+            _apply_editor_final(out_dir, final, tmp_final, bool(payload.get("save_prev", True)))
+            tmp_final = None
 
             params2 = {
                 "fps": ref_fps,

@@ -1106,12 +1106,19 @@ def _editor_start_render(batch_id: int, payload: dict):
             pass
     if not segs and not adds:
         raise HTTPException(400, "Не осталось ни одного куска итога")
+    save_prev = payload.get("save_prev", True)
+    if not isinstance(save_prev, bool):
+        raise HTTPException(400, "save_prev должен быть true или false")
     prev = {"status": b["status"], "uploaded_at": b.get("uploaded_at"), "upload_url": b.get("upload_url")}
     db.execute(
         "UPDATE batches SET status='rendering', stage='', stage_detail='', progress=0, error=NULL, updated_at=? WHERE id=?",
         (db.now(), batch_id),
     )
-    worker.enqueue("editor_render", batch_id=batch_id, payload={"segments": segs, "add": adds, "prev": prev})
+    worker.enqueue(
+        "editor_render",
+        batch_id=batch_id,
+        payload={"segments": segs, "add": adds, "prev": prev, "save_prev": save_prev},
+    )
     db.log_event(batch_id, "Запущена пересборка из редактора")
     return editor.editor_state(batch_id)
 

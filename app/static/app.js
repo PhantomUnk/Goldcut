@@ -179,7 +179,7 @@ const I18N = {
     'ed.play': 'Воспроизвести (пробел)', 'ed.pause': 'Пауза (пробел)', 'ed.prev': 'Предыдущий разрез или сцена (←)', 'ed.next': 'Следующий разрез или сцена (→)',
     'ed.mode': 'Предпросмотр', 'ed.modeFinal': 'Итог', 'ed.modeDraft': 'Черновик',
     'ed.stat': 'В итоге: {clips} · {min} мин', 'ed.statBase': 'исходно: {clips} · {min} мин', 'ed.addedN': 'добавлено: {n}', 'ed.cutsN': 'разрезов: {n}',
-    'ed.render': 'Пересобрать итог', 'ed.rendering': 'Пересборка…', 'ed.cancel': 'Отменить', 'ed.confirmTitle': 'Пересобрать итог?', 'ed.confirmText': 'Текущий final.mp4 сохранится как final.prev.mp4, новый соберётся из выбранных кусков. Снятые сцены будут сняты и в списке сцен видео.',
+    'ed.render': 'Пересобрать итог', 'ed.rendering': 'Пересборка…', 'ed.cancel': 'Отменить', 'ed.confirmTitle': 'Пересобрать итог?', 'ed.confirmText': 'Новый final.mp4 соберётся из выбранных кусков. Снятые сцены будут сняты и в списке сцен видео. Старую версию можно сохранить как final.prev.mp4 или перезаписать без неё.', 'ed.rebuildOverwrite': 'Перезаписать без prev', 'ed.rebuildKeep': 'Сохранить prev и пересобрать',
     'ed.reset': 'Сбросить к текущему итогу', 'ed.zoomIn': 'Приблизить', 'ed.zoomOut': 'Отдалить', 'ed.fit': 'Вписать', 'ed.cutBtn': 'Разрез (S)', 'ed.togglePart': 'Выкл/вкл кусок (Del)',
     'ed.hint': 'Пробел: пуск · S: разрез · Del: выкл/вкл кусок под плейхедом · ←/→: разрезы и сцены · J/L: скорость · M: флажок · Ctrl+~: во весь экран · Ctrl+Z / Ctrl+Shift+Z: отмена / повтор',
     'ed.speed': 'Скорость воспроизведения', 'ed.speedReset': 'Скорость (клик: сброс к 1x · J: медленнее · L: быстрее)', 'ed.speedSlower': 'Медленнее (J)', 'ed.speedFaster': 'Быстрее (L)',
@@ -289,7 +289,7 @@ const I18N = {
     'tip.edUndo': 'Отменить последнее изменение в редакторе (Ctrl+Z): снятие галочек, разрезы, добавление сцен.',
     'tip.edRedo': 'Повторить отменённое изменение (Ctrl+Shift+Z).',
     'tip.edReset': 'Вернуть все галочки, разрезы и добавленные сцены к текущему собранному итогу.',
-    'tip.edRender': 'Пересобрать final.mp4 из выбранных кусков. Старый итог сохранится как final.prev.mp4.',
+    'tip.edRender': 'Пересобрать final.mp4 из выбранных кусков. Можно сохранить старый итог как final.prev.mp4 или перезаписать без него.',
     'tip.edAdd': 'Сцены, которые не вошли в текущий итог. Отметьте, чтобы добавить их при пересборке.',
   },
   en: {
@@ -373,7 +373,7 @@ const I18N = {
     'ed.play': 'Play (space)', 'ed.pause': 'Pause (space)', 'ed.prev': 'Previous cut or scene (←)', 'ed.next': 'Next cut or scene (→)',
     'ed.mode': 'Preview', 'ed.modeFinal': 'Result', 'ed.modeDraft': 'Draft',
     'ed.stat': 'In result: {clips} · {min} min', 'ed.statBase': 'was: {clips} · {min} min', 'ed.addedN': 'added: {n}', 'ed.cutsN': 'cuts: {n}',
-    'ed.render': 'Rebuild result', 'ed.rendering': 'Rebuilding…', 'ed.cancel': 'Cancel', 'ed.confirmTitle': 'Rebuild the result?', 'ed.confirmText': 'The current final.mp4 becomes final.prev.mp4; the new one is built from the selected pieces. Removed scenes are unchecked in the video scene list too.',
+    'ed.render': 'Rebuild result', 'ed.rendering': 'Rebuilding…', 'ed.cancel': 'Cancel', 'ed.confirmTitle': 'Rebuild the result?', 'ed.confirmText': 'The new final.mp4 will be built from the selected pieces. Removed scenes are unchecked in the video scene list too. You can keep the current version as final.prev.mp4 or overwrite it without a previous copy.', 'ed.rebuildOverwrite': 'Overwrite without prev', 'ed.rebuildKeep': 'Keep prev and rebuild',
     'ed.reset': 'Reset to current result', 'ed.zoomIn': 'Zoom in', 'ed.zoomOut': 'Zoom out', 'ed.fit': 'Fit', 'ed.cutBtn': 'Cut (S)', 'ed.togglePart': 'Toggle piece (Del)',
     'ed.hint': 'Space: play · S: cut · Del: toggle piece under playhead · ←/→: cuts & scenes · J/L: speed · M: marker · Ctrl+~: fullscreen · Ctrl+Z / Ctrl+Shift+Z: undo / redo',
     'ed.speed': 'Playback speed', 'ed.speedReset': 'Speed (click: reset to 1x · J: slower · L: faster)', 'ed.speedSlower': 'Slower (J)', 'ed.speedFaster': 'Faster (L)',
@@ -483,7 +483,7 @@ const I18N = {
     'tip.edUndo': 'Undo the last editor change (Ctrl+Z): checkbox toggles, cuts, added scenes.',
     'tip.edRedo': 'Redo an undone change (Ctrl+Shift+Z).',
     'tip.edReset': 'Restore all checkmarks, cuts and added scenes to the current assembled result.',
-    'tip.edRender': 'Rebuild final.mp4 from the selected pieces. The old result is kept as final.prev.mp4.',
+    'tip.edRender': 'Rebuild final.mp4 from the selected pieces. You can keep the old result as final.prev.mp4 or overwrite it without a previous copy.',
     'tip.edAdd': 'Scenes that are not part of the current result. Check them to add on rebuild.',
   },
 };
@@ -3857,6 +3857,33 @@ function edStartPoll() {
   }, 1200);
 }
 
+function edRebuildModal() {
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = (v) => {
+      if (done) return;
+      done = true;
+      document.removeEventListener('keydown', onEsc, true);
+      resolve(v);
+    };
+    function onEsc(e) { if (e.key === 'Escape') finish(null); }
+    document.addEventListener('keydown', onEsc, true);
+    openModal(t('ed.confirmTitle'), `<div class="m-text">${esc(t('ed.confirmText'))}</div>
+      <div class="modal-actions ed-rebuild-actions">
+        <button class="btn" id="ed-rb-cancel" data-close>${t('common.cancel')}</button>
+        <button class="btn" id="ed-rb-overwrite">${t('ed.rebuildOverwrite')}</button>
+        <button class="btn primary" id="ed-rb-keep">${t('ed.rebuildKeep')}</button>
+      </div>`, (modal, close) => {
+        modal.querySelector('#ed-rb-cancel').onclick = () => finish(null);
+        modal.querySelector('#ed-rb-overwrite').onclick = () => { close(); finish(false); };
+        modal.querySelector('#ed-rb-keep').onclick = () => { close(); finish(true); };
+        modal.parentElement.addEventListener('click', (e) => {
+          if (e.target.classList.contains('modal-backdrop')) finish(null);
+        });
+      });
+  });
+}
+
 async function edDoRender() {
   if (!ED.state || !edCanRender()) return;
   const segs = [];
@@ -3867,13 +3894,13 @@ async function edDoRender() {
   }
   const add = Array.from(ED.added);
   if (!segs.length && !add.length) { toast(t('ed.noScenesLeft'), 'warn'); return; }
-  const ok = await confirmModal(t('ed.confirmTitle'), t('ed.confirmText'));
-  if (!ok) return;
+  const savePrev = await edRebuildModal();
+  if (savePrev === null) return;
   ED.renderMtime = (ED.state.output && ED.state.output.mtime) || 0;
   const v = edVideo();
   if (v) { try { v.pause(); v.removeAttribute('src'); v.load(); } catch (e) { /* ignore */ } }
   try {
-    const res = await api('POST', `/api/batches/${ED.batchId}/editor/render`, { segments: segs, add });
+    const res = await api('POST', `/api/batches/${ED.batchId}/editor/render`, { segments: segs, add, save_prev: savePrev });
     ED.state = { ...ED.state, rendering: true, stage: res.stage || '', stage_detail: res.stage_detail || '', progress: res.progress || 0, error: null, block_reason: res.block_reason, can_render: res.can_render, batch: res.batch || ED.state.batch };
     edShowRenderState(ED.state);
     edStartPoll();

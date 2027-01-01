@@ -847,3 +847,5 @@ table.scenes td.c-title { line-height: 1.35; }
 
 /* gold theme: soft top glow */
 [data-theme="gold"] body { background: radial-gradient(ellipse 70% 42% at 50% 0%, rgba(255, 194, 74, 0.07), transparent 68%), var(--bg); }
+.modal:has(.ed-rebuild-actions) { width: 560px; }
+.modal-actions.ed-rebuild-actions { flex-wrap: wrap; }

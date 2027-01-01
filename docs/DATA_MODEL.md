@@ -121,7 +121,7 @@ data/
     console.log                           JSON-lines global console log (ring buffer in memory + file trim)
 output/<BatchName>/                       (root configurable via settings.output_dir)
   final.mp4                               Final assembled video
-  final.prev.mp4                          Previous final preserved before an editor rebuild
+  final.prev.mp4                          Previous final kept by an editor rebuild when save_prev=true; removed after a successful rebuild with save_prev=false
   scenes.json                             Manifest of last assembled final (see below)
   chapters.txt                            Optional paste-ready YouTube chapters (`timecode title` lines), written on demand by `POST /api/batches/{id}/chapters/save`
 ```
