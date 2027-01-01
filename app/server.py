@@ -172,6 +172,7 @@ def build_batch_state(batch_id: int) -> dict:
     if out_meta:
         out_meta["clips_bytes"] = editor.dir_size(editor.clips_dir(batch_id))
         out_meta["prev_exists"] = (Path(b["output_dir"]) / "final.prev.mp4").exists()
+    llm = settings.llm_config()
     state = {
         "batch": {
             **b,
@@ -190,7 +191,7 @@ def build_batch_state(batch_id: int) -> dict:
         },
         "output": out_meta,
         "events": db.query("SELECT * FROM events WHERE batch_id=? ORDER BY id DESC LIMIT 20", (batch_id,)),
-        "has_key": bool(settings.llm_config()["key"]),
+        "has_key": bool(llm["key"]) or not llm.get("key_required", True),
         "can_render": can_render,
         "render_block_reason": reason,
         "can_analyze": can_analyze,
@@ -776,7 +777,7 @@ def _batch_rate(batch_id: int, payload: dict):
     if b["status"] in ("rendering", "archived"):
         raise HTTPException(400, "Недоступно в этом статусе видео")
     llm = settings.llm_config()
-    if not llm["key"]:
+    if llm.get("key_required", True) and not llm["key"]:
         raise HTTPException(400, f"Ключ {llm['label']} не задан · укажите его в настройках")
     unscored = bool(payload.get("unscored", False))
     file_id = payload.get("file_id")
