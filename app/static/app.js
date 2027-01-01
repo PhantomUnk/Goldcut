@@ -966,6 +966,11 @@ function renderChrome() {
     scrollBtn.innerHTML = ic('chevronDown');
     scrollBtn.dataset.tip = t('tip.scrollBottom');
   }
+  const folderBtn = $('#render-folder');
+  if (folderBtn) {
+    folderBtn.innerHTML = ic('folder', 16);
+    folderBtn.dataset.tip = t('tip.openFolder');
+  }
   $('#drop-text').textContent = t('drop.title');
   $('#drop-icon').innerHTML = ic('upload');
   $('#brand-mark').innerHTML = MARK_SVG;
@@ -2093,12 +2098,20 @@ function blockReason(d) {
 function renderFab(d) {
   const wrap = $('#render-fab-wrap');
   const btn = $('#render-fab');
+  const folderBtn = $('#render-folder');
   const pop = $('#render-pop');
   if (!wrap || !btn || !pop) return;
   const b = d.batch;
   const rendering = b.status === 'rendering';
   const analyzing = b.status === 'analyzing' || (b.status !== 'rendering' && b.stage === 'select');
   const hasOutput = !!d.output;
+  if (folderBtn) {
+    folderBtn.classList.toggle('hidden', !hasOutput);
+    folderBtn.onclick = async (e) => {
+      e.stopPropagation();
+      try { await api('POST', `/api/batches/${route.id}/open-folder`); } catch (err) { toast(err.message, 'error'); }
+    };
+  }
   const reason = blockReason(d);
   const presetKey = 'set.p.' + b.quality_preset;
   let popHtml = '';

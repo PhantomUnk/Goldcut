@@ -495,7 +495,7 @@ table.scenes td.c-title { line-height: 1.35; }
 
 /* compact sticky action dock (all layouts) */
 /* плавающая кнопка «Собрать итог» в левом нижнем углу + попап при наведении */
-.fab-wrap { position: fixed; left: 16px; bottom: 16px; z-index: 40; }
+.fab-wrap { position: fixed; left: 16px; bottom: 16px; z-index: 40; display: flex; align-items: center; gap: 8px; }
 .fab-btn { display: inline-flex; align-items: center; gap: 7px; height: 38px; padding: 0 16px; border-radius: 10px; border: 0; background: var(--btn-bg); color: var(--btn-fg); font-family: inherit; font-size: 13px; font-weight: 600; cursor: pointer; box-shadow: 0 8px 22px color-mix(in srgb, var(--bg) 55%, transparent); transition: background 0.12s, transform 0.08s, opacity 0.12s; }
 .fab-btn:hover { background: var(--btn-bg-h); }
 .fab-btn:active { transform: scale(0.98); }
@@ -503,6 +503,10 @@ table.scenes td.c-title { line-height: 1.35; }
 .fab-btn.busy { background: var(--accent); color: var(--on-accent); }
 .fab-btn.busy:disabled { background: var(--accent); color: var(--on-accent); }
 .fab-btn svg { width: 15px; height: 15px; }
+.fab-folder { width: 38px; height: 38px; border-radius: 10px; border: 1px solid var(--hair-2); background: var(--surface); color: var(--text-2); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; box-shadow: 0 8px 22px color-mix(in srgb, var(--bg) 55%, transparent); transition: background 0.12s, color 0.12s, transform 0.08s; flex: none; }
+.fab-folder:hover { background: var(--raised); color: var(--text); }
+.fab-folder:active { transform: scale(0.96); }
+.fab-folder svg { width: 16px; height: 16px; }
 .fab-pop { display: none; position: absolute; left: 0; bottom: calc(100% + 8px); width: 254px; background: var(--surface); border: 1px solid var(--hair-2); border-radius: 10px; box-shadow: var(--shadow-float); padding: 10px 12px; animation: riseIn 0.14s cubic-bezier(0.22, 1, 0.36, 1) both; }
 .fab-wrap.open .fab-pop { display: block; }
 .fab-pop-row { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; font-size: 12.5px; padding: 2px 0; }
